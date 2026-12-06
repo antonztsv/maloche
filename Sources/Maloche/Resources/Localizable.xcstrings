@@ -1704,6 +1704,16 @@
         }
       }
     },
+    "Not working" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Arbeit"
+          }
+        }
+      }
+    },
     "Now" : {
       "localizations" : {
         "de" : {
@@ -2640,6 +2650,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das alles kannst du später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "You usually start around %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du fängst meist gegen %@ an."
           }
         }
       }

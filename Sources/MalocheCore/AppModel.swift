@@ -79,15 +79,18 @@ public struct CheckIn: Equatable, Sendable {
     public var prefill: Int64?
     /// The span is longer than one interval, the check-in offers the split view.
     public var canSplit: Bool
+    public var usual: UsualHint?
 
     public init(
-        mode: Mode, span: DateInterval?, duration: TimeInterval? = nil, prefill: Int64?, canSplit: Bool = false
+        mode: Mode, span: DateInterval?, duration: TimeInterval? = nil, prefill: Int64?, canSplit: Bool = false,
+        usual: UsualHint? = nil
     ) {
         self.mode = mode
         self.span = span
         self.duration = duration ?? span?.duration ?? 0
         self.prefill = prefill
         self.canSplit = canSplit
+        self.usual = usual
     }
 }
 
@@ -119,6 +122,8 @@ public final class AppModel {
     @ObservationIgnored private let settingsStore: (any SettingsStore)?
     @ObservationIgnored private let adjustTracker: (inout TrackerSettings) -> Void
     @ObservationIgnored private let defaultBackupFolder: URL?
+    /// The day the tracker last learned the usual day for, nil after a change to the entries.
+    @ObservationIgnored private var learnedOn: Date?
 
     /// Settings come from the store, `adjustTracker` overrides them for the tracker only and is never stored.
     /// `backups` is the backup folder unless the settings name one; without either nothing is backed up.
@@ -153,6 +158,7 @@ public final class AppModel {
     public var now: Date { clock.now }
 
     public func send(_ event: TrackerEvent) {
+        learnUsualDayIfDue()
         apply(tracker.handle(event, now: clock.now))
         publish()
         if case .systemAway = event { saveState() } else { saveStateIfDue() }
@@ -185,7 +191,7 @@ public final class AppModel {
                     .checkIn(
                         CheckIn(
                             mode: .timed, span: prompt.span, duration: prompt.duration, prefill: prompt.prefill,
-                            canSplit: prompt.canSplit)))
+                            canSplit: prompt.canSplit, usual: prompt.usual)))
             case .showAwayReturn(let span, let prefill):
                 present(.awayReturn(span: span, prefill: prefill))
             case .showBreakReturn(let span, let prefill):
@@ -402,6 +408,7 @@ public final class AppModel {
     public func restore(_ backup: RestorableBackup) throws {
         try backUp()
         try database.restore(backup)
+        learnedOn = nil
         hidePanel()
         reloadCatalog()
         tracker.restored(activities: Set(catalog.activities.compactMap(\.id)))
@@ -442,6 +449,7 @@ public final class AppModel {
     /// A change to activities, projects or customers; the catalog and the shown day follow it.
     public func manage(_ change: (AppDatabase) throws -> Void) throws {
         try change(database)
+        learnedOn = nil
         reloadCatalog()
         if case .dashboard(let day) = panel { showDashboard(day.period) }
     }
@@ -584,6 +592,21 @@ public final class AppModel {
     }
 
     private var today: Period { Period(.day, containing: now, calendar: calendar) }
+
+    /// Once a day and after a change to the entries, from the four weeks before today.
+    private func learnUsualDayIfDue() {
+        let today = calendar.startOfDay(for: clock.now)
+        guard learnedOn != today, let start = calendar.date(byAdding: .day, value: -UsualDay.days, to: today) else {
+            return
+        }
+        learnedOn = today
+        do {
+            let blocks = try database.blocks(in: DateInterval(start: start, end: today))
+            tracker.usual = UsualDay.learn(from: blocks, today: today, calendar: calendar)
+        } catch {
+            logger.error("learning the usual day failed: \(String(describing: error), privacy: .private)")
+        }
+    }
 
     private func day(_ period: Period) -> DashboardDay? {
         do {

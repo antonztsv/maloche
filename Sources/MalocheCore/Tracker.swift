@@ -73,12 +73,16 @@ public struct CheckInPrompt: Equatable, Sendable {
     public var prefill: Int64?
     /// The span is longer than one interval and has no absence in it.
     public var canSplit: Bool
+    public var usual: UsualHint?
 
-    public init(span: DateInterval, duration: TimeInterval? = nil, prefill: Int64?, canSplit: Bool) {
+    public init(
+        span: DateInterval, duration: TimeInterval? = nil, prefill: Int64?, canSplit: Bool, usual: UsualHint? = nil
+    ) {
         self.span = span
         self.duration = duration ?? span.duration
         self.prefill = prefill
         self.canSplit = canSplit
+        self.usual = usual
     }
 }
 
@@ -128,6 +132,15 @@ public struct TrackerState: Codable, Equatable, Sendable {
     var override = false
     /// Spans that ran without any activity, booked on the first activity named.
     var unassigned: [DateInterval] = []
+    /// A use far before the usual start after a short pause: the day starts only with an activity.
+    var late: LateUse?
+
+    enum LateUse: String, Codable, Sendable {
+        /// Tracking before the first answer, the check-in asks without prefill.
+        case running
+        /// Ended without an activity, the next use after an absence is judged again.
+        case ended
+    }
 
     public init() {}
 }
@@ -136,10 +149,14 @@ public struct TrackerState: Codable, Equatable, Sendable {
 public struct Tracker: Sendable {
     public private(set) var state: TrackerState
     public var settings: TrackerSettings
+    /// Learned from the entries, nil below five days.
+    public var usual: UsualDay?
     private let calendar: Calendar
     private let builtIns: BuiltInActivities
     private var now = Date.distantPast
     private var effects: [TrackerEffect] = []
+    /// The time since the input before, when this tick saw a new input.
+    private var inputPause: TimeInterval?
 
     private static let bookingPause: TimeInterval = 60
 
@@ -210,13 +227,16 @@ public struct Tracker: Sendable {
     public mutating func handle(_ event: TrackerEvent, now: Date) -> [TrackerEffect] {
         self.now = Self.whole(now)
         effects = []
+        inputPause = nil
         switch event {
         case .tick(let idle):
             if let lastTick = state.lastTick, self.now.timeIntervalSince(lastTick) > settings.awayThreshold {
                 tickGap()
             }
             state.lastTick = self.now
-            state.lastInput = max(state.lastInput, Self.whole(now - max(idle, 0)))
+            let input = Self.whole(now - max(idle, 0))
+            if input > state.lastInput { inputPause = input.timeIntervalSince(state.lastInput) }
+            state.lastInput = max(state.lastInput, input)
             advance()
         case .systemAway(let since):
             state.lastInput = max(state.lastInput, min(Self.whole(since), self.now))
@@ -224,6 +244,7 @@ public struct Tracker: Sendable {
             case .tracking, .awayReturn, .breakReturn: goAway(since: state.lastInput)
             case .continuing: goAway(since: self.now)
             case .onBreak: state.phase = .onBreak(awaySince: state.lastInput)
+            case .waiting where state.late == .ended: state.late = nil
             default: break
             }
         case .appLaunched:
@@ -250,6 +271,9 @@ public struct Tracker: Sendable {
             userAction(.awayAnswered(.break))
         case (.checkInAnswered(let id), .tracking):
             answer(id)
+        case (.checkInDismissed, .tracking) where isLateUse:
+            state.checkInShown = false
+            endLate()
         case (.checkInDismissed, .tracking):
             state.checkInShown = false
             // before the first answer the day starts over, earlier use stays private
@@ -304,6 +328,8 @@ public struct Tracker: Sendable {
             answered()
         case (.stillOnBreak, .breakReturn):
             state.phase = .onBreak(awaySince: nil)
+        case (.doneForToday, _) where state.late != nil && currentActivity == nil:
+            endLate()
         case (.doneForToday, _):
             state.doneDay = isRunning ? state.day : calendar.startOfDay(for: now)
             stop(.waiting)
@@ -338,7 +364,11 @@ public struct Tracker: Sendable {
                 let plan = settings.schedule.workday(on: now, calendar: calendar),
                 state.lastInput >= plan.start, now < plan.end
             else { break }
-            resume(at: state.lastInput)
+            if state.late == .ended {
+                guard let pause = inputPause, pause >= settings.awayThreshold else { break }
+                state.late = nil
+            }
+            beginUse(at: state.lastInput, pauseBefore: inputPause ?? 0)
         case .off(let until):
             guard let until, now >= until else { break }
             endOff(at: until)
@@ -395,6 +425,31 @@ public struct Tracker: Sendable {
         }
     }
 
+    /// Starts tracking for a use that would begin the day; far before the usual start after a short pause it is a late
+    /// use, which begins the day only once an activity is logged.
+    private mutating func beginUse(at start: Date, pauseBefore: TimeInterval) {
+        let day = calendar.startOfDay(for: start)
+        let late =
+            state.answeredDay != day
+            && usual.map { !$0.beginsDay(at: start, pauseBefore: pauseBefore, calendar: calendar) } == true
+        resume(at: start)
+        if late { state.late = .running }
+    }
+
+    /// Not working, a dismissed check-in, Done for today or an absence end a late use and book only a break it took;
+    /// until an absence no check-in follows.
+    private mutating func endLate(untilAbsence: Bool = true) {
+        if isRunning { leave() } else { closePrompt() }
+        state.unassigned = []
+        state.phase = .waiting
+        state.override = false
+        state.late = untilAbsence ? .ended : nil
+    }
+
+    private var isLateUse: Bool {
+        state.late == .running && state.phase == .tracking && currentActivity == nil
+    }
+
     private mutating func resume(at start: Date) {
         let day = calendar.startOfDay(for: start)
         if state.day != day { state.unassigned = [] }
@@ -406,6 +461,7 @@ public struct Tracker: Sendable {
         state.lastPromptAt = start
         state.checkInShown = false
         state.lastInput = max(state.lastInput, start)
+        state.late = nil
     }
 
     private mutating func turnOn() {
@@ -415,7 +471,11 @@ public struct Tracker: Sendable {
     }
 
     private mutating func endOff(at start: Date) {
-        if insidePlan(start) { resume(at: start) } else { state.phase = .waiting }
+        if insidePlan(start) {
+            beginUse(at: start, pauseBefore: max(start.timeIntervalSince(state.lastInput), 0))
+        } else {
+            state.phase = .waiting
+        }
     }
 
     /// Starts running `id` now, from a running phase or from off.
@@ -445,6 +505,7 @@ public struct Tracker: Sendable {
     }
 
     private mutating func goAway(since: Date) {
+        if isLateUse { return endLate(untilAbsence: false) }
         settleReturns()
         let since = max(since, state.runStart)
         bookRun(until: since)
@@ -498,9 +559,12 @@ public struct Tracker: Sendable {
     private var checkInPrompt: CheckInPrompt {
         let spans = checkInSpans
         let duration = spans.reduce(0) { $0 + $1.duration }
+        let late = isLateUse ? usual : nil
         return CheckInPrompt(
-            span: DateInterval(start: spans[0].start, end: now), duration: duration, prefill: state.current,
-            canSplit: spans.count == 1 && duration > settings.checkInInterval)
+            span: DateInterval(start: spans[0].start, end: now), duration: duration,
+            prefill: late == nil ? state.current : nil,
+            canSplit: spans.count == 1 && duration > settings.checkInInterval,
+            usual: late.map { .start($0.start(on: now, calendar: calendar)) })
     }
 
     /// What a timed check-in books: the span since the last answer, before the first answer of a day the time not
@@ -590,6 +654,7 @@ public struct Tracker: Sendable {
     }
 
     private mutating func answered() {
+        state.late = nil
         state.spanStart = now
         state.lastPromptAt = now
         state.checkInShown = false

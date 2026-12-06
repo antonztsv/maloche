@@ -93,6 +93,12 @@ struct CheckInView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
+                if let usualLine {
+                    Text(usualLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 0)
             if case .checkIn(let checkIn) = content, draft == nil {
@@ -131,6 +137,23 @@ struct CheckInView: View {
         }
     }
 
+    private var usual: UsualHint? {
+        if case .checkIn(let checkIn) = content { checkIn.usual } else { nil }
+    }
+
+    private var usualLine: String? {
+        switch usual {
+        case .start(let time):
+            String(localized: "You usually start around \(time.formatted(date: .omitted, time: .shortened)).")
+        case nil: nil
+        }
+    }
+
+    /// Far before the usual start nothing is prefilled and Return means Not working until an activity is chosen.
+    private var asksNotWorking: Bool {
+        if case .start = usual { true } else { false }
+    }
+
     private var question: String? {
         switch content {
         case .checkIn, .dashboard: nil
@@ -149,13 +172,18 @@ struct CheckInView: View {
             }
             Spacer(minLength: 0)
             switch content {
+            case .checkIn where asksNotWorking: EmptyView()
             case .checkIn where model.mode != .off: Button("Break", action: model.startBreak)
             case .checkIn, .awayReturn, .dashboard: EmptyView()
             case .breakReturn: Button("Still on break", action: model.close)
             }
             Button("Log", action: log)
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(asksNotWorking && list.choice == nil ? nil : .defaultAction)
                 .disabled(list.choice == nil)
+            if asksNotWorking {
+                Button("Not working", action: model.close)
+                    .keyboardShortcut(list.choice == nil ? .defaultAction : nil)
+            }
         }
         .controlSize(.large)
         .keyCommand(.escape, modifiers: [], action: model.close)
@@ -170,7 +198,7 @@ struct CheckInView: View {
     }
 
     private func log() {
-        guard let choice = list.choice else { return NSSound.beep() }
+        guard let choice = list.choice else { return asksNotWorking ? model.close() : NSSound.beep() }
         model.log(choice)
     }
 

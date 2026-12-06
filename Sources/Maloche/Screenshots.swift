@@ -119,6 +119,16 @@
                                     duration: 20 * 60, prefill: sample.writing))))
                 ),
                 (
+                    "checkin-late",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .checkIn(
+                                CheckIn(
+                                    mode: .timed, span: DateInterval(start: Sample.at(0, 10), end: Sample.at(0, 15)),
+                                    prefill: nil, usual: .start(Sample.at(9, 0))))))
+                ),
+                (
                     "newactivity",
                     AnyView(CheckInView(model: model, content: .checkIn(timed), list: typed("Kickoff Relaunch")))
                 ),
