@@ -88,4 +88,5 @@ public struct UsualDay: Equatable, Sendable {
 /// A line under the check-in title that names the learned start or end.
 public enum UsualHint: Equatable, Sendable {
     case start(Date)
+    case end(Date)
 }

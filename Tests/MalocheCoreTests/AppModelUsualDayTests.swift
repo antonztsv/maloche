@@ -12,11 +12,13 @@ import Testing
         model.send(.tick(idleSeconds: 0))
     }
 
-    /// Six days from 9:00 to 17:30 before Tuesday 2026-11-10.
-    private func makeModel() throws -> AppModel {
+    /// Days from 9:00 to 17:30, by default the six before Tuesday 2026-11-10.
+    private func makeModel(
+        days: [String] = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09"]
+    ) throws -> AppModel {
         let database = try AppDatabase.inMemory()
         let writing = try database.createActivity(name: "Writing").id!
-        for day in ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-09"] {
+        for day in days {
             try database.insert(
                 block: Block(
                     activityId: writing, startedAt: Fixture.at("\(day) 09:00"), endedAt: Fixture.at("\(day) 17:30"),
@@ -49,5 +51,38 @@ import Testing
         }
         #expect(checkIn.span == Fixture.span("2026-11-10 09:49", "2026-11-10 10:04"))
         #expect(checkIn.usual == nil)
+    }
+
+    /// Monday 2026-11-09 after five usual days, logged from 9:00 and away from 17:35 to 17:55.
+    private func backAfterTheUsualEnd() throws -> AppModel {
+        let model = try makeModel(days: ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"])
+        tick(model, at: "09:00")
+        model.send(.switchActivity(try model.database.activities().first { $0.name == "Writing" }!.id!))
+        tick(model, at: "17:35")
+        clock.now = Fixture.at("17:50")
+        model.send(.systemAway(since: Fixture.at("17:35")))
+        tick(model, at: "17:55")
+        return model
+    }
+
+    @Test func doneForTodayOnTheEndOfDayQuestionEndsTheDayWhenTheAbsenceBegan() throws {
+        let model = try backAfterTheUsualEnd()
+        #expect(model.panel == .endOfDay(span: Fixture.span("17:35", "17:55"), usualEnd: Fixture.at("17:30")))
+        model.endDayWhenAway()
+        #expect(model.panel == nil)
+        #expect(model.nowRow == .doneForToday)
+        #expect(try model.database.blocks(in: Fixture.span("00:00", "23:59")).last?.endedAt == Fixture.at("17:35"))
+    }
+
+    @Test func keepTrackingOnTheEndOfDayQuestionAsksAboutTheTimeAway() throws {
+        let model = try backAfterTheUsualEnd()
+        model.keepTrackingAfterAway()
+        #expect(model.panel == .awayReturn(span: Fixture.span("17:35", "17:55"), prefill: model.builtIns.breakId))
+        model.log(.existing(model.builtIns.breakId))
+        let blocks = try model.database.blocks(in: Fixture.span("17:00", "18:00"))
+        #expect(
+            blocks.contains {
+                $0.activityId == model.builtIns.breakId && $0.interval == Fixture.span("17:35", "17:55")
+            })
     }
 }

@@ -194,6 +194,23 @@
                                 prefill: sample.review)))
                 ),
                 (
+                    "away-end-of-day",
+                    AnyView(
+                        EndOfDayView(
+                            model: model, span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
+                            usualEnd: Sample.at(17, 30)))
+                ),
+                (
+                    "checkin-finish",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .checkIn(
+                                CheckIn(
+                                    mode: .timed, span: DateInterval(start: Sample.at(17, 35), end: Sample.at(17, 50)),
+                                    prefill: sample.review, usual: .end(Sample.at(17, 30))))))
+                ),
+                (
                     "dashboard-day",
                     AnyView(DashboardView.sample(.activity(id: DashboardView.sampleCodeReviewId), model: model))
                 ),

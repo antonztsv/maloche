@@ -2504,6 +2504,16 @@
         }
       }
     },
+    "Was that the end of your day?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "War das dein Feierabend?"
+          }
+        }
+      }
+    },
     "Week" : {
       "localizations" : {
         "de" : {
@@ -2650,6 +2660,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das alles kannst du später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "You usually finish around %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hörst meist gegen %@ auf."
           }
         }
       }

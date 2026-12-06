@@ -27,6 +27,8 @@ public enum PanelContent: Equatable, Sendable {
     case checkIn(CheckIn)
     /// Back after being away, the answer covers the span.
     case awayReturn(span: DateInterval, prefill: Int64)
+    /// Back after an absence that began after the usual end, before the question about the time away.
+    case endOfDay(span: DateInterval, usualEnd: Date)
     /// Back from a break, the answer runs from the end of the span.
     case breakReturn(span: DateInterval, prefill: Int64?)
     case dashboard(DashboardDay)
@@ -34,7 +36,7 @@ public enum PanelContent: Equatable, Sendable {
     /// A question to the user, as opposed to the dashboard views.
     public var isPrompt: Bool {
         switch self {
-        case .checkIn, .awayReturn, .breakReturn: true
+        case .checkIn, .awayReturn, .endOfDay, .breakReturn: true
         case .dashboard: false
         }
     }
@@ -194,6 +196,8 @@ public final class AppModel {
                             canSplit: prompt.canSplit, usual: prompt.usual)))
             case .showAwayReturn(let span, let prefill):
                 present(.awayReturn(span: span, prefill: prefill))
+            case .askEndOfDay(let span, let usualEnd):
+                present(.endOfDay(span: span, usualEnd: usualEnd))
             case .showBreakReturn(let span, let prefill):
                 present(.breakReturn(span: span, prefill: prefill))
             case .hidePrompt:
@@ -339,6 +343,17 @@ public final class AppModel {
         act(.startBreak)
     }
 
+    /// Done for today on the question after an absence past the usual end.
+    public func endDayWhenAway() {
+        act(.dayEndedWhenAway)
+    }
+
+    /// Keep tracking on that question leads to the question about the time away.
+    public func keepTrackingAfterAway() {
+        guard case .endOfDay(let span, _) = panel else { return }
+        panel = .awayReturn(span: span, prefill: builtIns.breakId)
+    }
+
     /// Escape: a prompt goes back to the dashboard it replaced, anything else closes.
     public func close() {
         dismiss()
@@ -353,7 +368,7 @@ public final class AppModel {
         panel = nil
         switch closed {
         case .checkIn(let checkIn) where checkIn.mode == .timed: send(.checkInDismissed)
-        case .awayReturn: send(.awayDismissed)
+        case .awayReturn, .endOfDay: send(.awayDismissed)
         case .breakReturn: send(.stillOnBreak)
         default: break
         }
@@ -375,7 +390,7 @@ public final class AppModel {
         case .awayReturn:
             act(.awayAnswered(id == builtIns.breakId ? .break : id == builtIns.privateId ? .private : .activity(id)))
         case .breakReturn: act(.breakReturnAnswered(id))
-        case .dashboard: break
+        case .endOfDay, .dashboard: break
         }
         reloadCatalog()
     }

@@ -114,6 +114,7 @@ struct PanelView: View {
                 CheckInView(model: model, content: .awayReturn(span: span, prefill: prefill))
             case .breakReturn(let span, let prefill):
                 CheckInView(model: model, content: .breakReturn(span: span, prefill: prefill))
+            case .endOfDay(let span, let usualEnd): EndOfDayView(model: model, span: span, usualEnd: usualEnd)
             case .dashboard(let day):
                 // today's timeline grows with the clock, which views do not observe
                 TimelineView(.everyMinute) { _ in dashboard(day) }

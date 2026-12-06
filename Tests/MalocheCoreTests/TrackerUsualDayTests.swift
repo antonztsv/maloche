@@ -153,4 +153,73 @@ import Testing
         #expect(old.late == nil)
         #expect(old.phase == h.tracker.state.phase)
     }
+
+    // MARK: Usual end, Monday 2026-11-09 logged from 8:00 with a plan until 20:00
+
+    private let evening = TrackerSettings(
+        checkInInterval: Fixture.noCheckIns.checkInInterval,
+        schedule: WorkSchedule(plans: [2: .init(start: 8 * 60, end: 20 * 60)]))
+
+    private func worked(until time: String, usual: UsualDay?) -> Harness {
+        var h = Harness(at: "08:00", settings: evening, usual: usual)
+        h.tick()
+        h.pass(to: time)
+        return h
+    }
+
+    @Test func anAbsenceBeforeTheUsualEndAsksTheUsualReturnQuestion() {
+        var h = worked(until: "17:00", usual: usual)
+        h.pass(to: "17:20", idle: true)
+        h.pass(to: "17:21")
+        #expect(h.takePrompts() == [.showAwayReturn(span: Fixture.span("17:00", "17:21"), prefill: Fixture.breakId)])
+    }
+
+    @Test func doneForTodayAfterAnAbsencePastTheUsualEndEndsTheDayWhenTheAbsenceBegan() throws {
+        var h = worked(until: "17:40", usual: usual)
+        h.pass(to: "18:24", idle: true)
+        h.pass(to: "18:30")
+        let question = TrackerEffect.askEndOfDay(span: Fixture.span("17:40", "18:25"), usualEnd: Fixture.at("17:30"))
+        #expect(h.takePrompts() == [question])
+        try h.relaunch()
+        #expect(h.takePrompts() == [question])
+        h.send(.dayEndedWhenAway)
+        _ = h.takePrompts()
+        #expect(h.timeline == ["Writing 08:00-17:40"])
+        #expect(h.tracker.state.doneDay == Fixture.at("00:00"))
+        #expect(h.tracker.mode == .off)
+        h.pass(to: "19:00")
+        #expect(h.takePrompts().isEmpty)
+        #expect(h.timeline == ["Writing 08:00-17:40"])
+    }
+
+    @Test func keepTrackingAfterAnAbsencePastTheUsualEndBooksLikeTheUsualReturn() {
+        var h = worked(until: "17:40", usual: usual)
+        h.pass(to: "18:24", idle: true)
+        h.pass(to: "18:30")
+        h.send(.awayAnswered(.break))
+        #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25", "Writing 18:25-18:30"])
+    }
+
+    @Test func withoutLearnedValuesAnEveningAbsenceAsksTheUsualReturnQuestion() {
+        var h = worked(until: "17:40", usual: nil)
+        h.pass(to: "18:24", idle: true)
+        h.pass(to: "18:25")
+        #expect(h.takePrompts() == [.showAwayReturn(span: Fixture.span("17:40", "18:25"), prefill: Fixture.breakId)])
+    }
+
+    @Test func aCheckInFromTheUsualEndNamesIt() {
+        var h = Harness(at: "17:00", settings: interval, usual: usual)
+        h.tick()
+        h.pass(to: "17:15")
+        #expect(h.takePrompts() == [checkIn("17:00", "17:15")])
+        h.send(.checkInAnswered(Fixture.writing))
+        h.pass(to: "17:30")
+        #expect(
+            h.takePrompts() == [
+                .showCheckIn(
+                    CheckInPrompt(
+                        span: Fixture.span("17:15", "17:30"), prefill: Fixture.writing, canSplit: false,
+                        usual: .end(Fixture.at("17:30"))))
+            ])
+    }
 }
