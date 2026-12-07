@@ -16,11 +16,14 @@ enum MCPCommand {
         dispatchMain()
     }
 
-    /// Starts the app without activating it, only when this binary sits in its bundle.
+    /// Starts the app without activating it, only when this binary sits in its bundle and the app is not running; a
+    /// running app would take the open as a reopen and show its dashboard.
     @Sendable static func launchInBackground() {
         let bundle = Bundle.main.bundleURL
         guard bundle.pathExtension == "app" else { return }
         DispatchQueue.main.async {
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: AppDelegate.bundleIdentifier)
+            guard others.allSatisfy({ $0.processIdentifier == getpid() }) else { return }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             configuration.addsToRecentItems = false

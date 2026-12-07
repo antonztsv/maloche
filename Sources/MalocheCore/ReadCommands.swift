@@ -26,9 +26,13 @@ public struct ToolResult: Codable, Equatable, Sendable {
 public enum ReadCommands {
     public static let tools = ["list_activities", "list_entries", "summarize"]
     public static let maxDays = 366
-    static let switchedOff =
-        "maloche doesn’t share your time right now. Turn on “Allow AI clients to read your time” in maloche "
-        + "Settings, Integrations, then ask again."
+    /// Names the switch as the settings show it, in the language of the app.
+    static var switchedOff: String {
+        String(
+            localized:
+                "maloche doesn’t share your time right now. Turn on “Allow AI clients to read your time” in maloche Settings, Integrations, then ask again."
+        )
+    }
 
     /// Answers a request line with a result line, a line that is no request with an error.
     public static func answer(
@@ -113,7 +117,7 @@ public enum ReadCommands {
             let (from, first) = try day("from")
             let (to, last) = try day("to")
             guard first <= last else { throw Invalid("to is before from. Give the earlier day as from.") }
-            let days = (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 1
+            let days = (Self.gregorian(calendar).dateComponents([.day], from: first, to: last).day ?? 0) + 1
             guard days <= ReadCommands.maxDays else {
                 throw Invalid(
                     "The range has \(days) days, at most \(ReadCommands.maxDays) are allowed. Ask for a shorter range.")
@@ -123,8 +127,16 @@ public enum ReadCommands {
             interval = TimeQuery.days(from: first, through: last, calendar: calendar)
         }
 
-        /// Noon of a YYYY-MM-DD day that exists in `calendar`.
+        /// ISO dates are Gregorian whatever calendar the Mac shows, the time zone stays the app's.
+        static func gregorian(_ calendar: Calendar) -> Calendar {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = calendar.timeZone
+            return gregorian
+        }
+
+        /// Noon of a YYYY-MM-DD day in the time zone of `calendar`.
         static func date(_ text: String, calendar: Calendar) -> Date? {
+            let calendar = gregorian(calendar)
             let parts = text.split(separator: "-", omittingEmptySubsequences: false)
             guard text.utf8.count == 10, parts.map(\.count) == [4, 2, 2] else { return nil }
             let numbers = parts.compactMap { Int($0) }
@@ -160,6 +172,20 @@ public enum ReadCommands {
             var customer: String?
             var kind: String
             var archived: Bool
+
+            enum CodingKeys: String, CodingKey {
+                case name, project, customer, kind, archived
+            }
+
+            /// Without project or customer the key says null.
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(name, forKey: .name)
+                try container.encode(project, forKey: .project)
+                try container.encode(customer, forKey: .customer)
+                try container.encode(kind, forKey: .kind)
+                try container.encode(archived, forKey: .archived)
+            }
         }
 
         var activities: [Item]
@@ -190,6 +216,22 @@ public enum ReadCommands {
             var project: String?
             var customer: String?
             var kind: String
+
+            enum CodingKeys: String, CodingKey {
+                case start, end, minutes, activity, project, customer, kind
+            }
+
+            /// Without project or customer the key says null.
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(start, forKey: .start)
+                try container.encode(end, forKey: .end)
+                try container.encode(minutes, forKey: .minutes)
+                try container.encode(activity, forKey: .activity)
+                try container.encode(project, forKey: .project)
+                try container.encode(customer, forKey: .customer)
+                try container.encode(kind, forKey: .kind)
+            }
         }
 
         var from: String
@@ -214,12 +256,37 @@ public enum ReadCommands {
 
     struct Totals: Encodable {
         struct Group: Encodable {
+            var grouping: Grouping
             var date: String?
             var activity: String?
             var project: String?
             var customer: String?
             var workMinutes: Double
             var breakMinutes: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case date, activity, project, customer, workMinutes, breakMinutes
+            }
+
+            /// The keys of the grouping, null where a project or customer is missing.
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                switch grouping {
+                case .day:
+                    try container.encode(date, forKey: .date)
+                    try container.encode(breakMinutes, forKey: .breakMinutes)
+                case .activity:
+                    try container.encode(activity, forKey: .activity)
+                    try container.encode(project, forKey: .project)
+                    try container.encode(customer, forKey: .customer)
+                case .project:
+                    try container.encode(project, forKey: .project)
+                    try container.encode(customer, forKey: .customer)
+                case .customer:
+                    try container.encode(customer, forKey: .customer)
+                }
+                try container.encode(workMinutes, forKey: .workMinutes)
+            }
         }
 
         var from: String
@@ -247,16 +314,18 @@ public enum ReadCommands {
                 format = format.year().month().day()
                 groups = summary.days.filter { $0.work > 0 || $0.breaks > 0 }.map { day in
                     Group(
-                        date: day.interval.start.formatted(format), workMinutes: minutes(day.work),
-                        breakMinutes: minutes(day.breaks))
+                        grouping: grouping, date: day.interval.start.formatted(format),
+                        workMinutes: minutes(day.work), breakMinutes: minutes(day.breaks))
                 }
             case .customer:
-                groups = summary.customers.map { Group(customer: $0.customer?.name, workMinutes: minutes($0.duration)) }
+                groups = summary.customers.map {
+                    Group(grouping: grouping, customer: $0.customer?.name, workMinutes: minutes($0.duration))
+                }
             case .project:
                 groups = summary.customers.flatMap { customer in
                     customer.projects.map {
                         Group(
-                            project: $0.project?.name, customer: customer.customer?.name,
+                            grouping: grouping, project: $0.project?.name, customer: customer.customer?.name,
                             workMinutes: minutes($0.duration))
                     }
                 }
@@ -265,7 +334,7 @@ public enum ReadCommands {
                     customer.projects.flatMap { project in
                         project.activities.map {
                             Group(
-                                activity: $0.activity.name, project: project.project?.name,
+                                grouping: grouping, activity: $0.activity.name, project: project.project?.name,
                                 customer: customer.customer?.name, workMinutes: minutes($0.duration))
                         }
                     }
@@ -280,7 +349,7 @@ public enum ReadCommands {
                 switch rounding.level {
                 case .entry: "per entry"
                 case .dayAndActivity: "per day and activity"
-                case .period: "per activity over the range"
+                case .period: "per activity over the range, days per day and activity"
                 }
             return "\(step) minutes, \(mode), \(level)"
         }

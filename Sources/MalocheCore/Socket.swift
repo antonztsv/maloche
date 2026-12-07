@@ -3,6 +3,8 @@ import Foundation
 public enum SocketError: Error, Equatable {
     /// Another server still answers on the path.
     case inUse
+    /// No server at the path, the app is not running.
+    case notListening
     case pathTooLong
     case system(String, Int32)
 }
@@ -23,6 +25,8 @@ public final class SocketServer: @unchecked Sendable {
     /// Replaces a socket left by a run that ended without stopping, never one that still answers.
     public func start() throws {
         let address = try UnixSocket.address(path)
+        try FileManager.default.createDirectory(
+            at: URL(filePath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: path) {
             if UnixSocket.answers(address) { throw SocketError.inUse }
             unlink(path)
@@ -95,7 +99,9 @@ public enum SocketClient {
         let fd = try UnixSocket.make()
         defer { Darwin.close(fd) }
         UnixSocket.configure(fd, timeout: timeout)
-        guard UnixSocket.connect(fd, address) == 0 else { throw SocketError.system("connect", errno) }
+        guard UnixSocket.connect(fd, address) == 0 else {
+            throw errno == ENOENT || errno == ECONNREFUSED ? SocketError.notListening : .system("connect", errno)
+        }
         guard UnixSocket.write(fd, line + Data([0x0A])) else { throw SocketError.system("write", errno) }
         guard let answer = UnixSocket.readLine(fd, limit: 1 << 26) else { throw SocketError.system("read", errno) }
         return answer
@@ -103,8 +109,16 @@ public enum SocketClient {
 }
 
 public enum SocketPath {
-    /// In the per-user temporary folder, which only the user can enter and which keeps the address short.
-    public static func path(bundleIdentifier: String) -> String {
+    /// Next to the database, where the system does not clean up; a home too long for a socket address falls back to
+    /// the per-user temporary folder.
+    public static func path(bundleIdentifier: String, applicationSupport: URL = .applicationSupportDirectory) -> String
+    {
+        let path = applicationSupport.appending(path: bundleIdentifier, directoryHint: .isDirectory)
+            .appending(path: "maloche.sock").path(percentEncoded: false)
+        return path.utf8.count < 104 ? path : temporaryPath(bundleIdentifier: bundleIdentifier)
+    }
+
+    static func temporaryPath(bundleIdentifier: String) -> String {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
         let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
         let folder =
@@ -185,13 +199,15 @@ enum UnixSocket {
         }
     }
 
-    /// Up to the first newline or the end, nil when nothing came or the line is longer than `limit`.
+    /// Up to the first newline or the end, nil when nothing came, the read failed or timed out, or the line is longer
+    /// than `limit`.
     static func readLine(_ fd: Int32, limit: Int) -> Data? {
         var line = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
         while line.count <= limit {
             let count = read(fd, &chunk, chunk.count)
             if count < 0, errno == EINTR { continue }
+            guard count >= 0 else { return nil }
             guard count > 0 else { return line.isEmpty ? nil : line }
             if let newline = chunk[..<count].firstIndex(of: 0x0A) {
                 return line + chunk[..<newline]

@@ -16,10 +16,19 @@ public struct MCPServer: Sendable {
     public func run(input: FileHandle, output: FileHandle) async {
         let writer = LineWriter(output: output)
         await withTaskGroup(of: Void.self) { group in
+            var line = Data()
             do {
-                for try await line in input.bytes.lines where !line.isEmpty {
+                // only a newline ends a message, other line separators may stand inside JSON strings
+                for try await byte in input.bytes {
+                    guard byte == 0x0A else {
+                        line.append(byte)
+                        continue
+                    }
+                    let message = line
+                    line = Data()
+                    guard !message.allSatisfy({ $0 == 0x0D || $0 == 0x20 }) else { continue }
                     group.addTask {
-                        if let answer = await handle(Data(line.utf8)) { await writer.write(answer) }
+                        if let answer = await handle(message) { await writer.write(answer) }
                     }
                 }
             } catch {
@@ -28,11 +37,23 @@ public struct MCPServer: Sendable {
         }
     }
 
-    /// The answer line to a message line, nil for notifications and responses.
+    /// The answer line to a message line or a batch, nil for notifications and responses.
     public func handle(_ line: Data) async -> Data? {
         guard let message = try? JSONDecoder().decode(JSONValue.self, from: line) else {
-            return Self.error(id: .null, code: -32700, "Parse error: a message is one line of JSON.")
+            return Self.encode(Self.error(id: .null, code: -32700, "Parse error: a message is one line of JSON."))
         }
+        guard case .array(let batch) = message else { return await respond(to: message).map(Self.encode) }
+        guard !batch.isEmpty else {
+            return Self.encode(Self.error(id: .null, code: -32600, "Invalid request: an empty batch."))
+        }
+        var answers: [JSONValue] = []
+        for message in batch {
+            if let answer = await respond(to: message) { answers.append(answer) }
+        }
+        return answers.isEmpty ? nil : Self.encode(.array(answers))
+    }
+
+    private func respond(to message: JSONValue) async -> JSONValue? {
         let id = message["id"]
         guard case .object = message, message["jsonrpc"] == "2.0", let method = message["method"]?.string else {
             if message["result"] != nil || message["error"] != nil { return nil }
@@ -123,15 +144,12 @@ public struct MCPServer: Sendable {
         ]
     }()
 
-    private static func result(id: JSONValue, _ result: JSONValue) -> Data {
-        encode(.object(["jsonrpc": "2.0", "id": id, "result": result]))
+    private static func result(id: JSONValue, _ result: JSONValue) -> JSONValue {
+        .object(["jsonrpc": "2.0", "id": id, "result": result])
     }
 
-    private static func error(id: JSONValue, code: Int, _ message: String) -> Data {
-        encode(
-            .object([
-                "jsonrpc": "2.0", "id": id, "error": .object(["code": .integer(code), "message": .string(message)]),
-            ]))
+    private static func error(id: JSONValue, code: Int, _ message: String) -> JSONValue {
+        .object(["jsonrpc": "2.0", "id": id, "error": .object(["code": .integer(code), "message": .string(message)])])
     }
 
     private static func encode(_ value: JSONValue) -> Data {
@@ -154,35 +172,50 @@ private actor LineWriter {
     }
 }
 
-/// Hands tool calls to the running app; when it does not answer, starts it once and asks again until `timeout`.
+/// Hands tool calls to the running app; only when nothing listens it starts the app once and asks again until
+/// `timeout`, an app that answers late is never started again.
 public struct MCPForwarder: Sendable {
     let path: String
     let timeout: TimeInterval
+    let answerTimeout: TimeInterval
     let launch: @Sendable () -> Void
 
-    public init(path: String, timeout: TimeInterval, launch: @escaping @Sendable () -> Void) {
+    static let noAnswer = ToolResult(text: "maloche didn’t answer. Open maloche and ask again.", isError: true)
+
+    public init(
+        path: String, timeout: TimeInterval, answerTimeout: TimeInterval = 10, launch: @escaping @Sendable () -> Void
+    ) {
         self.path = path
         self.timeout = timeout
+        self.answerTimeout = answerTimeout
         self.launch = launch
     }
 
     public func call(_ request: ToolRequest) async -> ToolResult {
-        guard let line = try? JSONEncoder().encode(request) else {
-            return ToolResult(text: "The request could not be sent to maloche.", isError: true)
+        guard let line = try? JSONEncoder().encode(request) else { return Self.noAnswer }
+        do {
+            return try ask(line)
+        } catch SocketError.notListening {
+            launch()
+        } catch {
+            return Self.noAnswer
         }
-        if let answer = ask(line) { return answer }
-        launch()
         let deadline = Date.now + timeout
         while Date.now < deadline {
             try? await Task.sleep(for: .milliseconds(200))
-            if let answer = ask(line) { return answer }
+            do {
+                return try ask(line)
+            } catch SocketError.notListening {
+                continue
+            } catch {
+                return Self.noAnswer
+            }
         }
-        return ToolResult(
-            text: "maloche isn’t running and didn’t start in time. Open maloche and ask again.", isError: true)
+        return Self.noAnswer
     }
 
-    private func ask(_ line: Data) -> ToolResult? {
-        guard let answer = try? SocketClient.send(line, to: path, timeout: 30) else { return nil }
+    private func ask(_ line: Data) throws -> ToolResult {
+        let answer = try SocketClient.send(line, to: path, timeout: answerTimeout)
         return (try? JSONDecoder().decode(ToolResult.self, from: answer))
             ?? ToolResult(text: "maloche sent an answer this version doesn’t understand.", isError: true)
     }

@@ -151,4 +151,63 @@ import Testing
                 calendar: Fixture.berlin))
         #expect(broken.isError)
     }
+
+    @Test func groupsAndEntriesWithoutCustomerOrProjectSaySoWithNull() throws {
+        let weekly = try database.createActivity(name: "Weekly").id!
+        _ = try database.insert(
+            block: Block(
+                activityId: weekly, startedAt: Fixture.at("13:00"), endedAt: Fixture.at("13:30"), source: .checkIn))
+        let byCustomer = try json(
+            call("summarize", range("2026-11-09", "2026-11-09").merging(["group_by": "customer"]) { $1 }))
+        let groups = try #require(byCustomer["groups"] as? [[String: Any]])
+        #expect(groups.count == 2)
+        #expect(groups[1]["customer"] is NSNull)
+        let byProject = try json(
+            call("summarize", range("2026-11-09", "2026-11-09").merging(["group_by": "project"]) { $1 }))
+        let projects = try #require(byProject["groups"] as? [[String: Any]])
+        #expect(projects[1]["project"] is NSNull)
+        #expect(projects[1]["customer"] is NSNull)
+        let entries = try #require(
+            try json(call("list_entries", range("2026-11-09", "2026-11-09")))["entries"] as? [[String: Any]])
+        #expect(entries.last?["project"] is NSNull)
+        #expect(entries.last?["customer"] is NSNull)
+    }
+
+    @Test func datesAreGregorianWhateverCalendarTheMacUses() throws {
+        var japanese = Calendar(identifier: .japanese)
+        japanese.timeZone = Fixture.berlin.timeZone
+        let result = ReadCommands.answer(
+            ToolRequest(tool: "list_entries", arguments: range("2026-11-09", "2026-11-10")), database: database,
+            rounding: RoundingSettings(), allowed: true, calendar: japanese)
+        let entries = try #require(try json(result)["entries"] as? [[String: Any]])
+        #expect(entries.count == 4)
+        let days = ReadCommands.answer(
+            ToolRequest(
+                tool: "summarize", arguments: range("2026-11-09", "2026-11-10").merging(["group_by": "day"]) { $1 }),
+            database: database, rounding: RoundingSettings(), allowed: true, calendar: japanese)
+        let groups = try #require(try json(days)["groups"] as? [[String: Any]])
+        #expect(groups.map { $0["date"] as? String } == ["2026-11-09", "2026-11-10"])
+    }
+
+    @Test func offsetsFollowTheChangeToWinterTime() throws {
+        let weekly = try database.createActivity(name: "Weekly").id!
+        _ = try database.insert(
+            block: Block(
+                activityId: weekly, startedAt: Fixture.at("2026-10-25 01:30"), endedAt: Fixture.at("2026-10-25 03:30"),
+                source: .checkIn))
+        let entries = try #require(
+            try json(call("list_entries", range("2026-10-25", "2026-10-25")))["entries"] as? [[String: Any]])
+        #expect(entries.first?["start"] as? String == "2026-10-25T01:30:00+02:00")
+        #expect(entries.first?["end"] as? String == "2026-10-25T03:30:00+01:00")
+        #expect(entries.first?["minutes"] as? Double == 180)
+    }
+
+    @Test func roundingOverTheRangeSaysHowDaysAreRounded() throws {
+        let rounding = RoundingSettings(stepMinutes: 15, mode: .up, level: .period)
+        let answer = try json(
+            call("summarize", range("2026-11-09", "2026-11-10").merging(["group_by": "day"]) { $1 }, rounding: rounding)
+        )
+        #expect(
+            answer["rounding"] as? String == "15 minutes, up, per activity over the range, days per day and activity")
+    }
 }

@@ -67,11 +67,18 @@ import Testing
         #expect(result.text.contains("Writing"))
     }
 
-    @Test func eachBuildHasItsOwnShortSocketPath() {
-        let dev = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche.dev")
-        let release = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche")
-        #expect(dev != release)
-        #expect(dev.utf8.count < 104)
-        #expect(dev.hasSuffix("io.github.antonztsv.maloche.dev.sock"))
+    @Test func eachBuildHasItsOwnSocketNextToItsDatabase() {
+        let support = URL(filePath: "/Users/someone/Library/Application Support", directoryHint: .isDirectory)
+        let dev = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche.dev", applicationSupport: support)
+        let release = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche", applicationSupport: support)
+        #expect(dev == "/Users/someone/Library/Application Support/io.github.antonztsv.maloche.dev/maloche.sock")
+        #expect(release == "/Users/someone/Library/Application Support/io.github.antonztsv.maloche/maloche.sock")
+    }
+
+    @Test func aHomeTooLongForASocketAddressFallsBackToTheUserTemporaryFolder() {
+        let support = URL(filePath: "/Users/\(String(repeating: "x", count: 80))/Library/Application Support")
+        let path = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche.dev", applicationSupport: support)
+        #expect(path.utf8.count < 104)
+        #expect(path.hasSuffix("io.github.antonztsv.maloche.dev.sock"))
     }
 }

@@ -2808,6 +2808,16 @@
         }
       }
     },
+    "maloche doesn’t share your time right now. Turn on “Allow AI clients to read your time” in maloche Settings, Integrations, then ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche teilt deine Zeiten gerade nicht. Schalte in den Einstellungen von maloche unter Integrationen „KI-Clients dürfen deine Zeiten lesen“ ein und frag noch einmal."
+          }
+        }
+      }
+    },
     "maloche, logging without asking" : {
       "localizations" : {
         "de" : {

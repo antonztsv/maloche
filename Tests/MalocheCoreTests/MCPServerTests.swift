@@ -153,6 +153,60 @@ import Testing
         let forwarder = MCPForwarder(path: path, timeout: 0.5, launch: {})
         let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
         #expect(result.isError)
-        #expect(result.text.contains("maloche isn’t running"))
+        #expect(result.text.contains("maloche didn’t answer"))
     }
+
+    @Test func aRunningAppThatAnswersSlowlyIsNotStartedAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mcp-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appending(path: "t.sock").path
+        let app = SocketServer(path: path) { _ in
+            try? await Task.sleep(for: .seconds(2))
+            return Data()
+        }
+        try app.start()
+        defer { app.stop() }
+        let launches = Counter()
+        let forwarder = MCPForwarder(path: path, timeout: 1, answerTimeout: 0.3) { launches.add() }
+        let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
+        #expect(result.isError)
+        #expect(result.text.contains("maloche didn’t answer"))
+        #expect(launches.value == 0)
+    }
+
+    @Test func aBatchGetsABatchOfAnswers() async throws {
+        let batch =
+            "[\(request(1, "ping")),{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"},\(request(2, "tools/list"))]"
+        guard case .array(let answers) = try await send(batch) else {
+            Issue.record("no batch answer")
+            return
+        }
+        #expect(answers.map { $0["id"] } == [.integer(1), .integer(2)])
+        #expect(try await send("[]")?["error"]?["code"] == .integer(-32600))
+    }
+
+    @Test func lineSeparatorsInsideStringsStayInOneMessage() async throws {
+        let input = Pipe()
+        let output = Pipe()
+        let session = Task { await server.run(input: input.fileHandleForReading, output: output.fileHandleForWriting) }
+        let call = request(1, "tools/call", "{\"name\":\"list_entries\",\"arguments\":{\"from\":\"a\u{2028}b\\r\"}}")
+        input.fileHandleForWriting.write(Data((call + "\n").utf8))
+        try input.fileHandleForWriting.close()
+        await session.value
+        try output.fileHandleForWriting.close()
+        let lines = String(decoding: try output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+            .split(separator: "\n")
+        #expect(lines.count == 1)
+        #expect(try JSONDecoder().decode(JSONValue.self, from: Data(lines[0].utf8))["id"] == .integer(1))
+    }
+}
+
+/// Counts calls from any thread.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func add() { lock.withLock { count += 1 } }
 }
