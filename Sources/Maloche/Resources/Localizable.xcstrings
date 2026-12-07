@@ -282,6 +282,16 @@
         }
       }
     },
+    "Allow AI clients to read your time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Clients dürfen deine Zeiten lesen"
+          }
+        }
+      }
+    },
     "Always up" : {
       "localizations" : {
         "de" : {
@@ -586,6 +596,16 @@
         }
       }
     },
+    "Claude and other MCP clients can read your entries and totals. They can’t change anything." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude und andere MCP-Clients können deine Einträge und Summen lesen. Ändern können sie nichts."
+          }
+        }
+      }
+    },
     "Click and press the new keys. Escape cancels, Delete clears the shortcut." : {
       "localizations" : {
         "de" : {
@@ -626,6 +646,16 @@
         }
       }
     },
+    "Configuration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfiguration"
+          }
+        }
+      }
+    },
     "Continue without asking" : {
       "localizations" : {
         "de" : {
@@ -642,6 +672,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy Configuration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfiguration kopieren"
           }
         }
       }
@@ -1022,6 +1062,16 @@
         }
       }
     },
+    "For Claude Desktop, Claude Code and other MCP clients." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Claude Desktop, Claude Code und andere MCP-Clients."
+          }
+        }
+      }
+    },
     "For this session" : {
       "localizations" : {
         "de" : {
@@ -1246,6 +1296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indigo"
+          }
+        }
+      }
+    },
+    "Integrations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrationen"
           }
         }
       }
@@ -2724,6 +2784,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maloche"
+          }
+        }
+      }
+    },
+    "maloche answers only on this Mac. A connected client may send what it reads to its provider." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche antwortet nur auf diesem Mac. Ein verbundener Client kann das Gelesene an seinen Anbieter senden."
           }
         }
       }
