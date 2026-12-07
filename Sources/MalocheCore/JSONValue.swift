@@ -1,7 +1,7 @@
 import Foundation
 
 /// Any JSON value, for tool arguments and JSON-RPC messages.
-public enum JSONValue: Codable, Equatable, Sendable, ExpressibleByStringLiteral {
+public enum JSONValue: Codable, Hashable, Sendable, ExpressibleByStringLiteral {
     case null
     case bool(Bool)
     case integer(Int)

@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var readServer: SocketServer?
 
     /// The release and the dev build keep apart database and socket.
-    static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "io.github.antonztsv.maloche.dev"
+    nonisolated static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "io.github.antonztsv.maloche.dev"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let info = Bundle.main.infoDictionary ?? [:]
