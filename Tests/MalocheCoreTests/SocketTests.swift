@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+
+@testable import MalocheCore
+
+/// A socket in a temporary folder, served and asked in this process.
+@Suite struct SocketTests {
+    private let folder: URL
+    private let path: String
+
+    init() throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "sock-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        path = folder.appending(path: "t.sock").path
+    }
+
+    private func echo() -> SocketServer {
+        SocketServer(path: path) { line in Data("echo ".utf8) + line }
+    }
+
+    @Test func answersOneLinePerRequestOnASocketOnlyTheUserCanOpen() throws {
+        let server = echo()
+        try server.start()
+        defer { server.stop() }
+        #expect(try SocketClient.send(Data("hello".utf8), to: path, timeout: 5) == Data("echo hello".utf8))
+        #expect(try SocketClient.send(Data("again".utf8), to: path, timeout: 5) == Data("echo again".utf8))
+        let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
+    @Test func aSocketLeftByACrashIsReplaced() throws {
+        let crashed = echo()
+        try crashed.start()
+        crashed.abandon()
+        #expect(FileManager.default.fileExists(atPath: path))
+        let server = echo()
+        try server.start()
+        defer { server.stop() }
+        #expect(try SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
+    }
+
+    @Test func aRunningServerIsLeftAlone() throws {
+        let server = echo()
+        try server.start()
+        defer { server.stop() }
+        #expect(throws: SocketError.inUse) { try echo().start() }
+        #expect(try SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
+    }
+
+    @Test func withoutAServerTheClientFails() {
+        #expect(throws: SocketError.self) { try SocketClient.send(Data("hi".utf8), to: path, timeout: 1) }
+    }
+
+    @Test func theAppAnswersReadToolsThroughTheSocket() throws {
+        let database = try AppDatabase.inMemory()
+        _ = try database.createActivity(name: "Writing")
+        let server = SocketServer(path: path) { line in
+            ReadCommands.answer(
+                line: line, database: database, rounding: RoundingSettings(), allowed: true, calendar: Fixture.berlin)
+        }
+        try server.start()
+        defer { server.stop() }
+        let request = try JSONEncoder().encode(ToolRequest(tool: "list_activities", arguments: [:]))
+        let result = try JSONDecoder().decode(
+            ToolResult.self, from: SocketClient.send(request, to: path, timeout: 5))
+        #expect(!result.isError)
+        #expect(result.text.contains("Writing"))
+    }
+
+    @Test func eachBuildHasItsOwnShortSocketPath() {
+        let dev = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche.dev")
+        let release = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche")
+        #expect(dev != release)
+        #expect(dev.utf8.count < 104)
+        #expect(dev.hasSuffix("io.github.antonztsv.maloche.dev.sock"))
+    }
+}

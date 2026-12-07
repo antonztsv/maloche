@@ -387,6 +387,20 @@ public final class AppModel {
         reloadCatalog()
     }
 
+    /// A read tool call from an AI client, with data only while the settings allow it.
+    public func answer(_ request: ToolRequest) -> ToolResult {
+        ReadCommands.answer(
+            request, database: database, rounding: settings.rounding, allowed: settings.allowsAIClients,
+            calendar: calendar)
+    }
+
+    /// The same for a request line from the socket.
+    public func answer(line: Data) -> Data {
+        ReadCommands.answer(
+            line: line, database: database, rounding: settings.rounding, allowed: settings.allowsAIClients,
+            calendar: calendar)
+    }
+
     // MARK: Backup
 
     public var backupFolder: URL? {

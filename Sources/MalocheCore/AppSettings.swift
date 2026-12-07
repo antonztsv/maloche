@@ -13,6 +13,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var backup = BackupSettings()
     public var showInDock = false
     public var checkForUpdates = false
+    /// MCP clients may read entries and totals through the app.
+    public var allowsAIClients = false
 
     public init() {}
 
@@ -37,6 +39,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         backup = value(.backup, backup) { (1...10_000).contains($0.keep) }
         showInDock = value(.showInDock, showInDock)
         checkForUpdates = value(.checkForUpdates, checkForUpdates)
+        allowsAIClients = value(.allowsAIClients, allowsAIClients)
         // settings stored before the welcome existed belong to someone already using the app
         welcomeDone = value(.welcomeDone, true)
     }
