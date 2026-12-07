@@ -22,7 +22,7 @@ public struct ToolResult: Codable, Equatable, Sendable {
     }
 }
 
-/// The read tools of S12a, answered from the database; nothing here changes data.
+/// The read tools for AI clients, answered from the database; nothing here changes data.
 public enum ReadCommands {
     public static let tools = ["list_activities", "list_entries", "summarize"]
     public static let maxDays = 366
