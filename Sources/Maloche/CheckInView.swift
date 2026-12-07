@@ -22,10 +22,10 @@ struct CheckInView: View {
         let initial: CheckInList
         switch content {
         case .checkIn(let checkIn): initial = CheckInList(catalog: model.catalog, prefill: checkIn.prefill)
-        case .awayReturn(_, let prefill):
+        case .awayReturn(_, let prefill, _):
             initial = CheckInList(catalog: model.catalog, prefill: prefill, includingBuiltIns: true)
-        case .breakReturn(_, let prefill): initial = CheckInList(catalog: model.catalog, prefill: prefill)
-        case .endOfDay, .dashboard: initial = CheckInList(catalog: model.catalog, prefill: nil)
+        case .breakReturn(_, let prefill, _): initial = CheckInList(catalog: model.catalog, prefill: prefill)
+        case .dashboard: initial = CheckInList(catalog: model.catalog, prefill: nil)
         }
         _list = State(initialValue: list ?? initial)
         _split = State(initialValue: split)
@@ -124,21 +124,25 @@ struct CheckInView: View {
         switch content {
         case .checkIn where split != nil: String(localized: "What were you working on?")
         case .checkIn: String(localized: "What are you working on?")
-        case .awayReturn, .endOfDay, .breakReturn, .dashboard: String(localized: "Welcome back")
+        case .awayReturn, .breakReturn, .dashboard: String(localized: "Welcome back")
         }
     }
 
     private func subtitle(spoken: Bool) -> String? {
         switch content {
         case .checkIn(let checkIn): checkIn.span.map { Self.since($0.start, checkIn.duration, spoken: spoken) }
-        case .awayReturn(let span, _), .endOfDay(let span, _): Self.away(span, spoken: spoken)
-        case .breakReturn(let span, _): Self.onBreak(span, spoken: spoken)
+        case .awayReturn(let span, _, _): Self.away(span, spoken: spoken)
+        case .breakReturn(let span, _, _): Self.onBreak(span, spoken: spoken)
         case .dashboard: nil
         }
     }
 
     private var usual: UsualHint? {
-        if case .checkIn(let checkIn) = content { checkIn.usual } else { nil }
+        switch content {
+        case .checkIn(let checkIn): checkIn.usual
+        case .awayReturn(_, _, let end?), .breakReturn(_, _, let end?): .end(end)
+        default: nil
+        }
     }
 
     private var usualLine: String? {
@@ -154,14 +158,9 @@ struct CheckInView: View {
         }
     }
 
-    /// Far before the usual start nothing is prefilled and Return means Not working until an activity is chosen.
-    private var asksNotWorking: Bool {
-        if case .start = usual { true } else { false }
-    }
-
     private var question: String? {
         switch content {
-        case .checkIn, .endOfDay, .dashboard: nil
+        case .checkIn, .dashboard: nil
         case .awayReturn: String(localized: "What was that time?")
         case .breakReturn: String(localized: "What are you working on now?")
         }
@@ -176,21 +175,12 @@ struct CheckInView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            switch content {
-            case .checkIn where asksNotWorking: EmptyView()
-            case .checkIn(let checkIn) where checkIn.usual.map(Self.isEnd) == true:
-                Button("Done for today", action: model.doneForToday)
-            case .checkIn where model.mode != .off: Button("Break", action: model.startBreak)
-            case .checkIn, .awayReturn, .endOfDay, .dashboard: EmptyView()
-            case .breakReturn: Button("Still on break", action: model.close)
+            if let action = content.secondaryAction(mode: model.mode) {
+                Button(Self.title(of: action)) { model.perform(action) }
             }
             Button("Log", action: log)
-                .keyboardShortcut(asksNotWorking && list.choice == nil ? nil : .defaultAction)
+                .keyboardShortcut(.defaultAction)
                 .disabled(list.choice == nil)
-            if asksNotWorking {
-                Button("Not working", action: model.close)
-                    .keyboardShortcut(list.choice == nil ? .defaultAction : nil)
-            }
         }
         .controlSize(.large)
         .keyCommand(.escape, modifiers: [], action: model.close)
@@ -205,7 +195,7 @@ struct CheckInView: View {
     }
 
     private func log() {
-        guard let choice = list.choice else { return asksNotWorking ? model.close() : NSSound.beep() }
+        guard let choice = list.choice else { return NSSound.beep() }
         model.log(choice)
     }
 
@@ -240,8 +230,13 @@ struct CheckInView: View {
         }
     }
 
-    private static func isEnd(_ usual: UsualHint) -> Bool {
-        if case .end = usual { true } else { false }
+    private static func title(of action: PromptAction) -> LocalizedStringKey {
+        switch action {
+        case .startBreak: "Break"
+        case .notWorking: "Not working"
+        case .stillOnBreak: "Still on break"
+        case .doneForToday: "Done for today"
+        }
     }
 
     /// "1:45" on screen, "1 hour 45 minutes" for VoiceOver.
@@ -289,46 +284,6 @@ struct CheckInView: View {
             return name
         }
         return String(localized: "\(name) (\(place))")
-    }
-}
-
-/// Back after an absence past the usual end: Done for today ends the day when the absence began.
-struct EndOfDayView: View {
-    let model: AppModel
-    let span: DateInterval
-    let usualEnd: Date
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Welcome back")
-                    .font(.title3.weight(.semibold))
-                Text(CheckInView.away(span))
-                    .accessibilityLabel(CheckInView.away(span, spoken: true))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Text(CheckInView.line(.end(usualEnd)))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
-            }
-            .padding(.leading, 4)
-            Text("Was that the end of your day?")
-                .padding(.horizontal, 4)
-            Divider().padding(.horizontal, 4)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Button("Keep tracking", action: model.keepTrackingAfterAway)
-                Button("Done for today", action: model.endDayWhenAway)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .controlSize(.large)
-            .keyCommand(.escape, modifiers: [], action: model.close)
-        }
-        .padding(12)
-        .padding(.top, 6)
-        .frame(width: 380, alignment: .leading)
     }
 }
 

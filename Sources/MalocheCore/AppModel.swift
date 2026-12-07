@@ -26,18 +26,36 @@ public protocol PanelPresenter: AnyObject {
 public enum PanelContent: Equatable, Sendable {
     case checkIn(CheckIn)
     /// Back after being away, the answer covers the span.
-    case awayReturn(span: DateInterval, prefill: Int64)
-    /// Back after an absence that began after the usual end, before the question about the time away.
-    case endOfDay(span: DateInterval, usualEnd: Date)
+    case awayReturn(span: DateInterval, prefill: Int64, usualEnd: Date? = nil)
     /// Back from a break, the answer runs from the end of the span.
-    case breakReturn(span: DateInterval, prefill: Int64?)
+    case breakReturn(span: DateInterval, prefill: Int64?, usualEnd: Date? = nil)
     case dashboard(DashboardDay)
 
     /// A question to the user, as opposed to the dashboard views.
     public var isPrompt: Bool {
         switch self {
-        case .checkIn, .awayReturn, .endOfDay, .breakReturn: true
+        case .checkIn, .awayReturn, .breakReturn: true
         case .dashboard: false
+        }
+    }
+}
+
+/// The one button left of Log, for an action that books nothing.
+public enum PromptAction: Equatable, Sendable {
+    case startBreak, notWorking, stillOnBreak, doneForToday
+}
+
+extension PanelContent {
+    /// Break in a check-in, Not working instead before the day began; on a return Still on break, after the usual end
+    /// Done for today.
+    public func secondaryAction(mode: TrackerMode) -> PromptAction? {
+        switch self {
+        case .checkIn(let checkIn):
+            if case .start = checkIn.usual { return .notWorking }
+            return mode == .off ? nil : .startBreak
+        case .awayReturn(_, _, let usualEnd): return usualEnd == nil ? nil : .doneForToday
+        case .breakReturn(_, _, let usualEnd): return usualEnd == nil ? .stillOnBreak : .doneForToday
+        case .dashboard: return nil
         }
     }
 }
@@ -194,12 +212,10 @@ public final class AppModel {
                         CheckIn(
                             mode: .timed, span: prompt.span, duration: prompt.duration, prefill: prompt.prefill,
                             canSplit: prompt.canSplit, usual: prompt.usual)))
-            case .showAwayReturn(let span, let prefill):
-                present(.awayReturn(span: span, prefill: prefill))
-            case .askEndOfDay(let span, let usualEnd):
-                present(.endOfDay(span: span, usualEnd: usualEnd))
-            case .showBreakReturn(let span, let prefill):
-                present(.breakReturn(span: span, prefill: prefill))
+            case .showAwayReturn(let span, let prefill, let usualEnd):
+                present(.awayReturn(span: span, prefill: prefill, usualEnd: usualEnd))
+            case .showBreakReturn(let span, let prefill, let usualEnd):
+                present(.breakReturn(span: span, prefill: prefill, usualEnd: usualEnd))
             case .hidePrompt:
                 if panel?.isPrompt == true { endPrompt() }
             }
@@ -343,15 +359,13 @@ public final class AppModel {
         act(.startBreak)
     }
 
-    /// Done for today on the question after an absence past the usual end.
-    public func endDayWhenAway() {
-        act(.dayEndedWhenAway)
-    }
-
-    /// Keep tracking on that question leads to the question about the time away.
-    public func keepTrackingAfterAway() {
-        guard case .endOfDay(let span, _) = panel else { return }
-        panel = .awayReturn(span: span, prefill: builtIns.breakId)
+    /// The button left of Log; Not working and Still on break close the prompt like Escape.
+    public func perform(_ action: PromptAction) {
+        switch action {
+        case .startBreak: startBreak()
+        case .notWorking, .stillOnBreak: close()
+        case .doneForToday: act(.dayEndedWhenAway)
+        }
     }
 
     /// Escape: a prompt goes back to the dashboard it replaced, anything else closes.
@@ -368,7 +382,7 @@ public final class AppModel {
         panel = nil
         switch closed {
         case .checkIn(let checkIn) where checkIn.mode == .timed: send(.checkInDismissed)
-        case .awayReturn, .endOfDay: send(.awayDismissed)
+        case .awayReturn: send(.awayDismissed)
         case .breakReturn: send(.stillOnBreak)
         default: break
         }
@@ -390,7 +404,7 @@ public final class AppModel {
         case .awayReturn:
             act(.awayAnswered(id == builtIns.breakId ? .break : id == builtIns.privateId ? .private : .activity(id)))
         case .breakReturn: act(.breakReturnAnswered(id))
-        case .endOfDay, .dashboard: break
+        case .dashboard: break
         }
         reloadCatalog()
     }

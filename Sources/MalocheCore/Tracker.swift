@@ -49,7 +49,7 @@ public enum TrackerEvent: Equatable, Sendable {
     case switchActivity(Int64)
     case awayAnswered(AwayAnswer)
     case awayDismissed
-    /// Done for today on the question after an absence past the usual end: the day ended when the absence began.
+    /// Done for today on a return after the usual end: the day ends when the absence began, a break runs to the return.
     case dayEndedWhenAway
     case startBreak
     case breakReturnAnswered(Int64)
@@ -93,10 +93,10 @@ public enum TrackerEffect: Equatable, Sendable {
     case book(Block)
     /// Show the check-in, or update the visible one and keep what the user typed.
     case showCheckIn(CheckInPrompt)
-    case showAwayReturn(span: DateInterval, prefill: Int64)
-    /// Back from an absence that began after the usual end: was that the end of the day?
-    case askEndOfDay(span: DateInterval, usualEnd: Date)
-    case showBreakReturn(span: DateInterval, prefill: Int64?)
+    /// With `usualEnd` when the absence began at or after it, the return then offers Done for today.
+    case showAwayReturn(span: DateInterval, prefill: Int64, usualEnd: Date? = nil)
+    /// With `usualEnd` when the break began at or after it, the return then offers Done for today.
+    case showBreakReturn(span: DateInterval, prefill: Int64?, usualEnd: Date? = nil)
     /// Close the visible prompt. Sent only when the tracker ends a prompt the user did not answer.
     case hidePrompt
 }
@@ -315,8 +315,9 @@ public struct Tracker: Sendable {
             answerAway(answer, since: since, backAt: backAt)
         case (.awayDismissed, .awayReturn(let since, let backAt)):
             answerAway(currentActivity == nil ? nil : .break, since: since, backAt: backAt)
-        case (.dayEndedWhenAway, .awayReturn):
+        case (.dayEndedWhenAway, .awayReturn), (.dayEndedWhenAway, .breakReturn):
             closePrompt()
+            if case .breakReturn(let returnAt) = state.phase { bookRun(until: returnAt) }
             state.doneDay = state.day
             state.phase = .waiting
             state.override = false
@@ -386,9 +387,8 @@ public struct Tracker: Sendable {
                 goAway(since: state.lastInput)
                 break
             }
-            // the time after the return waits while the day may have ended with the absence
-            if case .awayReturn(let since, _) = state.phase, usualEnd.map({ since >= $0 }) == true { break }
-            provisional()
+            // the time after the return waits while Done for today may end the day before it
+            if !offersDoneForToday { provisional() }
             if state.phase == .tracking { checkInIfDue() }
         case .away(let since):
             if dayOver {
@@ -525,8 +525,7 @@ public struct Tracker: Sendable {
 
     private mutating func returnFromBreak(at returnAt: Date) {
         state.phase = .breakReturn(returnAt: returnAt)
-        effects.append(
-            .showBreakReturn(span: DateInterval(start: state.runStart, end: returnAt), prefill: state.current))
+        effects.append(breakReturn(returnAt: returnAt))
     }
 
     /// Ends the running phase for a user action.
@@ -610,18 +609,35 @@ public struct Tracker: Sendable {
         case .awayReturn(let since, let backAt):
             effects.append(awayReturn(since: since, backAt: backAt))
         case .breakReturn(let returnAt):
-            effects.append(
-                .showBreakReturn(span: DateInterval(start: state.runStart, end: returnAt), prefill: state.current))
+            effects.append(breakReturn(returnAt: returnAt))
         default:
             break
         }
     }
 
-    /// After an absence that began past the usual end the return first asks whether the day ended.
     private func awayReturn(since: Date, backAt: Date) -> TrackerEffect {
-        let span = DateInterval(start: since, end: backAt)
-        if let end = usualEnd, since >= end { return .askEndOfDay(span: span, usualEnd: end) }
-        return .showAwayReturn(span: span, prefill: builtIns.breakId)
+        .showAwayReturn(
+            span: DateInterval(start: since, end: backAt), prefill: builtIns.breakId, usualEnd: usualEnd(after: since))
+    }
+
+    private func breakReturn(returnAt: Date) -> TrackerEffect {
+        .showBreakReturn(
+            span: DateInterval(start: state.runStart, end: returnAt), prefill: state.current,
+            usualEnd: usualEnd(after: state.runStart))
+    }
+
+    /// A return after time away that began past the usual end, Done for today can end the day there.
+    private var offersDoneForToday: Bool {
+        switch state.phase {
+        case .awayReturn(let since, _): usualEnd(after: since) != nil
+        case .breakReturn: usualEnd(after: state.runStart) != nil
+        default: false
+        }
+    }
+
+    /// The usual end when `start` lies at or after it.
+    private func usualEnd(after start: Date) -> Date? {
+        usualEnd.flatMap { start >= $0 ? $0 : nil }
     }
 
     /// The usual end of the tracked day as the hints name it.

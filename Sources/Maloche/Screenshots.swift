@@ -194,11 +194,22 @@
                                 prefill: sample.review)))
                 ),
                 (
-                    "away-end-of-day",
+                    "away-return-finish",
                     AnyView(
-                        EndOfDayView(
-                            model: model, span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
-                            usualEnd: Sample.at(17, 30)))
+                        CheckInView(
+                            model: model,
+                            content: .awayReturn(
+                                span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
+                                prefill: model.builtIns.breakId, usualEnd: Sample.at(17, 30))))
+                ),
+                (
+                    "break-return-finish",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .breakReturn(
+                                span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
+                                prefill: sample.review, usualEnd: Sample.at(17, 30))))
                 ),
                 (
                     "checkin-finish",

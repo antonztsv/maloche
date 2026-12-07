@@ -65,24 +65,38 @@ import Testing
         return model
     }
 
-    @Test func doneForTodayOnTheEndOfDayQuestionEndsTheDayWhenTheAbsenceBegan() throws {
+    @Test func doneForTodayOnTheReturnAfterTheUsualEndEndsTheDayWhenTheAbsenceBegan() throws {
         let model = try backAfterTheUsualEnd()
-        #expect(model.panel == .endOfDay(span: Fixture.span("17:35", "17:55"), usualEnd: Fixture.at("17:30")))
-        model.endDayWhenAway()
+        #expect(
+            model.panel
+                == .awayReturn(
+                    span: Fixture.span("17:35", "17:55"), prefill: model.builtIns.breakId,
+                    usualEnd: Fixture.at("17:30")))
+        model.perform(.doneForToday)
         #expect(model.panel == nil)
         #expect(model.nowRow == .doneForToday)
         #expect(try model.database.blocks(in: Fixture.span("00:00", "23:59")).last?.endedAt == Fixture.at("17:35"))
     }
 
-    @Test func keepTrackingOnTheEndOfDayQuestionAsksAboutTheTimeAway() throws {
+    @Test func logOnTheReturnAfterTheUsualEndBooksTheTimeAway() throws {
         let model = try backAfterTheUsualEnd()
-        model.keepTrackingAfterAway()
-        #expect(model.panel == .awayReturn(span: Fixture.span("17:35", "17:55"), prefill: model.builtIns.breakId))
         model.log(.existing(model.builtIns.breakId))
         let blocks = try model.database.blocks(in: Fixture.span("17:00", "18:00"))
         #expect(
             blocks.contains {
                 $0.activityId == model.builtIns.breakId && $0.interval == Fixture.span("17:35", "17:55")
             })
+    }
+
+    @Test func notWorkingOnALateCheckInLogsNothing() throws {
+        let model = try makeModel()
+        tick(model, at: "2026-11-09 23:50")
+        tick(model, at: "2026-11-10 00:11")
+        tick(model, at: "2026-11-10 00:26")
+        model.perform(.notWorking)
+        #expect(model.panel == nil)
+        #expect(try model.database.blocks(in: Fixture.span("2026-11-10 00:00", "2026-11-10 23:59")).isEmpty)
+        tick(model, at: "2026-11-10 00:45")
+        #expect(model.panel == nil)
     }
 }

@@ -174,14 +174,15 @@ import Testing
         #expect(h.takePrompts() == [.showAwayReturn(span: Fixture.span("17:00", "17:21"), prefill: Fixture.breakId)])
     }
 
-    @Test func doneForTodayAfterAnAbsencePastTheUsualEndEndsTheDayWhenTheAbsenceBegan() throws {
+    @Test func doneForTodayOnTheReturnAfterTheUsualEndEndsTheDayWhenTheAbsenceBegan() throws {
         var h = worked(until: "17:40", usual: usual)
         h.pass(to: "18:24", idle: true)
         h.pass(to: "18:30")
-        let question = TrackerEffect.askEndOfDay(span: Fixture.span("17:40", "18:25"), usualEnd: Fixture.at("17:30"))
-        #expect(h.takePrompts() == [question])
+        let back = TrackerEffect.showAwayReturn(
+            span: Fixture.span("17:40", "18:25"), prefill: Fixture.breakId, usualEnd: Fixture.at("17:30"))
+        #expect(h.takePrompts() == [back])
         try h.relaunch()
-        #expect(h.takePrompts() == [question])
+        #expect(h.takePrompts() == [back])
         h.send(.dayEndedWhenAway)
         _ = h.takePrompts()
         #expect(h.timeline == ["Writing 08:00-17:40"])
@@ -192,12 +193,40 @@ import Testing
         #expect(h.timeline == ["Writing 08:00-17:40"])
     }
 
-    @Test func keepTrackingAfterAnAbsencePastTheUsualEndBooksLikeTheUsualReturn() {
+    @Test func logOnTheReturnAfterTheUsualEndBooksLikeAnyReturn() {
         var h = worked(until: "17:40", usual: usual)
         h.pass(to: "18:24", idle: true)
         h.pass(to: "18:30")
         h.send(.awayAnswered(.break))
         #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25", "Writing 18:25-18:30"])
+    }
+
+    @Test func doneForTodayOnTheBreakReturnAfterTheUsualEndEndsTheDayWithTheBreak() {
+        var h = worked(until: "17:40", usual: usual)
+        h.send(.startBreak)
+        h.pass(to: "18:24", idle: true)
+        h.pass(to: "18:30")
+        #expect(
+            h.takePrompts() == [
+                .showBreakReturn(
+                    span: Fixture.span("17:40", "18:25"), prefill: Fixture.writing, usualEnd: Fixture.at("17:30"))
+            ])
+        h.send(.dayEndedWhenAway)
+        _ = h.takePrompts()
+        #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25"])
+        #expect(h.tracker.state.doneDay == Fixture.at("00:00"))
+        h.pass(to: "19:00")
+        #expect(h.takePrompts().isEmpty)
+        #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25"])
+    }
+
+    @Test func aBreakBeforeTheUsualEndReturnsAsUsual() {
+        var h = worked(until: "17:00", usual: usual)
+        h.send(.startBreak)
+        h.pass(to: "17:44", idle: true)
+        h.pass(to: "17:45")
+        #expect(
+            h.takePrompts() == [.showBreakReturn(span: Fixture.span("17:00", "17:45"), prefill: Fixture.writing)])
     }
 
     @Test func withoutLearnedValuesAnEveningAbsenceAsksTheUsualReturnQuestion() {
