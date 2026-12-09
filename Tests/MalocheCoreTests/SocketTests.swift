@@ -18,17 +18,17 @@ import Testing
         SocketServer(path: path) { line in Data("echo ".utf8) + line }
     }
 
-    @Test func answersOneLinePerRequestOnASocketOnlyTheUserCanOpen() throws {
+    @Test func answersOneLinePerRequestOnASocketOnlyTheUserCanOpen() async throws {
         let server = echo()
         try server.start()
         defer { server.stop() }
-        #expect(try SocketClient.send(Data("hello".utf8), to: path, timeout: 5) == Data("echo hello".utf8))
-        #expect(try SocketClient.send(Data("again".utf8), to: path, timeout: 5) == Data("echo again".utf8))
+        #expect(try await SocketClient.send(Data("hello".utf8), to: path, timeout: 5) == Data("echo hello".utf8))
+        #expect(try await SocketClient.send(Data("again".utf8), to: path, timeout: 5) == Data("echo again".utf8))
         let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
     }
 
-    @Test func aSocketLeftByACrashIsReplaced() throws {
+    @Test func aSocketLeftByACrashIsReplaced() async throws {
         let crashed = echo()
         try crashed.start()
         crashed.abandon()
@@ -36,22 +36,22 @@ import Testing
         let server = echo()
         try server.start()
         defer { server.stop() }
-        #expect(try SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
+        #expect(try await SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
     }
 
-    @Test func aRunningServerIsLeftAlone() throws {
+    @Test func aRunningServerIsLeftAlone() async throws {
         let server = echo()
         try server.start()
         defer { server.stop() }
         #expect(throws: SocketError.inUse) { try echo().start() }
-        #expect(try SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
+        #expect(try await SocketClient.send(Data("hi".utf8), to: path, timeout: 5) == Data("echo hi".utf8))
     }
 
-    @Test func withoutAServerTheClientFails() {
-        #expect(throws: SocketError.self) { try SocketClient.send(Data("hi".utf8), to: path, timeout: 1) }
+    @Test func withoutAServerTheClientFails() async {
+        await #expect(throws: SocketError.self) { try await SocketClient.send(Data("hi".utf8), to: path, timeout: 1) }
     }
 
-    @Test func theAppAnswersReadToolsThroughTheSocket() throws {
+    @Test func theAppAnswersReadToolsThroughTheSocket() async throws {
         let database = try AppDatabase.inMemory()
         _ = try database.createActivity(name: "Writing")
         let server = SocketServer(path: path) { line in
@@ -62,7 +62,7 @@ import Testing
         defer { server.stop() }
         let request = try JSONEncoder().encode(ToolRequest(tool: "list_activities", arguments: [:]))
         let result = try JSONDecoder().decode(
-            ToolResult.self, from: SocketClient.send(request, to: path, timeout: 5))
+            ToolResult.self, from: await SocketClient.send(request, to: path, timeout: 5))
         #expect(!result.isError)
         #expect(result.text.contains("Writing"))
     }
@@ -80,5 +80,15 @@ import Testing
         let path = SocketPath.path(bundleIdentifier: "io.github.antonztsv.maloche.dev", applicationSupport: support)
         #expect(path.utf8.count < 104)
         #expect(path.hasSuffix("io.github.antonztsv.maloche.dev.sock"))
+    }
+
+    @Test func aSilentClientDoesNotHoldUpTheNextOne() async throws {
+        let server = echo()
+        try server.start()
+        defer { server.stop() }
+        let silent = try UnixSocket.make()
+        defer { Darwin.close(silent) }
+        #expect(UnixSocket.connect(silent, try UnixSocket.address(path)) == 0)
+        #expect(try await SocketClient.send(Data("next".utf8), to: path, timeout: 2) == Data("echo next".utf8))
     }
 }

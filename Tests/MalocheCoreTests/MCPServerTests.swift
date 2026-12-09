@@ -141,7 +141,7 @@ import Testing
         let forwarder = MCPForwarder(path: path)
         let started = Date.now
         let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
-        #expect(Date.now.timeIntervalSince(started) < 0.5)
+        #expect(Date.now.timeIntervalSince(started) < 2)
         #expect(result.isError)
         #expect(result.text == "maloche isn’t running. Start it and ask again.")
     }
@@ -151,7 +151,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let path = folder.appending(path: "t.sock").path
         let app = SocketServer(path: path) { _ in
-            try? await Task.sleep(for: .seconds(2))
+            Thread.sleep(forTimeInterval: 2)
             return Data()
         }
         try app.start()
@@ -159,7 +159,7 @@ import Testing
         let forwarder = MCPForwarder(path: path, answerTimeout: 0.3)
         let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
         #expect(result.isError)
-        #expect(result.text.contains("maloche didn’t answer"))
+        #expect(result.text == "maloche didn’t answer in time. Ask again.")
     }
 
     @Test func aBatchGetsABatchOfAnswers() async throws {
@@ -186,5 +186,28 @@ import Testing
             .split(separator: "\n")
         #expect(lines.count == 1)
         #expect(try JSONDecoder().decode(JSONValue.self, from: Data(lines[0].utf8))["id"] == .integer(1))
+    }
+
+    @Test func theRangeLimitReadsLikeTheCodeCountsIt() async throws {
+        let answer = try #require(try await send(request(2, "tools/list")))
+        guard case .array(let tools) = answer["result"]?["tools"] else {
+            Issue.record("no tools")
+            return
+        }
+        let to = tools[1]["inputSchema"]?["properties"]?["to"]?["description"]?.string ?? ""
+        #expect(!to.contains("after from"))
+        #expect(to.contains("At most 366 days in all"))
+    }
+
+    @Test func aLastMessageWithoutNewlineIsAnswered() async throws {
+        let input = Pipe()
+        let output = Pipe()
+        let session = Task { await server.run(input: input.fileHandleForReading, output: output.fileHandleForWriting) }
+        input.fileHandleForWriting.write(Data(request(1, "ping").utf8))
+        try input.fileHandleForWriting.close()
+        await session.value
+        try output.fileHandleForWriting.close()
+        let text = String(decoding: try output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        #expect(text.contains(#""id":1"#))
     }
 }

@@ -2798,6 +2798,16 @@
         }
       }
     },
+    "maloche didn’t answer in time. Ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche hat nicht rechtzeitig geantwortet. Frag noch einmal."
+          }
+        }
+      }
+    },
     "maloche doesn’t share your time right now. Turn on “Allow AI clients to read your time” in maloche Settings, Integrations, then ask again." : {
       "localizations" : {
         "de" : {
@@ -2814,6 +2824,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maloche ist nicht geöffnet. Öffne maloche und frag noch einmal."
+          }
+        }
+      }
+    },
+    "maloche sent an answer this version doesn’t understand." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche hat eine Antwort geschickt, die diese Version nicht versteht."
           }
         }
       }

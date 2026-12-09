@@ -10,14 +10,16 @@ public enum SocketError: Error, Equatable {
 }
 
 /// A Unix socket only the user can open: each connection sends one request line and gets one answer line.
+/// Connections are served on their own threads, never in the cooperative pool, which waiting callers may fill.
 public final class SocketServer: @unchecked Sendable {
     private let path: String
-    private let handler: @Sendable (Data) async -> Data
+    private let handler: @Sendable (Data) -> Data
     private let lock = NSLock()
     private var descriptor: Int32 = -1
     private var stopped = false
 
-    public init(path: String, handler: @escaping @Sendable (Data) async -> Data) {
+    /// `handler` runs on the connection's thread and may block it.
+    public init(path: String, handler: @escaping @Sendable (Data) -> Data) {
         self.path = path
         self.handler = handler
     }
@@ -77,24 +79,32 @@ public final class SocketServer: @unchecked Sendable {
             guard poll(&ready, 1, 250) > 0, !isStopped else { continue }
             let client = accept(fd, nil, nil)
             guard client >= 0 else { continue }
-            UnixSocket.configure(client, timeout: 5)
-            guard let line = UnixSocket.readLine(client, limit: 1 << 16) else {
-                Darwin.close(client)
-                continue
-            }
             let handler = handler
-            Task {
-                let answer = await handler(line)
-                UnixSocket.write(client, answer + Data([0x0A]))
-                Darwin.close(client)
-            }
+            Thread { Self.answer(client, handler: handler) }.start()
         }
+    }
+
+    /// A slow or silent client only holds up its own thread, for at most five seconds in all.
+    private static func answer(_ client: Int32, handler: @Sendable (Data) -> Data) {
+        defer { Darwin.close(client) }
+        UnixSocket.configure(client, timeout: 5)
+        guard let line = UnixSocket.readLine(client, limit: 1 << 16, until: .now + 5) else { return }
+        UnixSocket.write(client, handler(line) + Data([0x0A]))
     }
 }
 
 public enum SocketClient {
-    /// Sends one request line and waits for the answer line.
-    public static func send(_ line: Data, to path: String, timeout: TimeInterval) throws -> Data {
+    /// Sends one request line and waits for the answer line on a dispatch thread, so callers in the cooperative pool
+    /// never block it.
+    public static func send(_ line: Data, to path: String, timeout: TimeInterval) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result { try sendBlocking(line, to: path, timeout: timeout) })
+            }
+        }
+    }
+
+    static func sendBlocking(_ line: Data, to path: String, timeout: TimeInterval) throws -> Data {
         let address = try UnixSocket.address(path)
         let fd = try UnixSocket.make()
         defer { Darwin.close(fd) }
@@ -103,7 +113,9 @@ public enum SocketClient {
             throw errno == ENOENT || errno == ECONNREFUSED ? SocketError.notListening : .system("connect", errno)
         }
         guard UnixSocket.write(fd, line + Data([0x0A])) else { throw SocketError.system("write", errno) }
-        guard let answer = UnixSocket.readLine(fd, limit: 1 << 26) else { throw SocketError.system("read", errno) }
+        guard let answer = UnixSocket.readLine(fd, limit: 1 << 26, until: .now + timeout) else {
+            throw SocketError.system("read", errno)
+        }
         return answer
     }
 }
@@ -199,12 +211,21 @@ enum UnixSocket {
         }
     }
 
-    /// Up to the first newline or the end, nil when nothing came, the read failed or timed out, or the line is longer
-    /// than `limit`.
-    static func readLine(_ fd: Int32, limit: Int) -> Data? {
+    /// Up to the first newline or the end, nil when nothing came, the read failed, `deadline` passed or the line is
+    /// longer than `limit`.
+    static func readLine(_ fd: Int32, limit: Int, until deadline: Date) -> Data? {
         var line = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
+        var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         while line.count <= limit {
+            let left = deadline.timeIntervalSinceNow
+            guard left > 0 else {
+                errno = EAGAIN
+                return nil
+            }
+            let polled = poll(&ready, 1, Int32(min(left * 1000, 60_000).rounded(.up)))
+            if polled < 0, errno == EINTR { continue }
+            guard polled > 0 else { return nil }
             let count = read(fd, &chunk, chunk.count)
             if count < 0, errno == EINTR { continue }
             guard count >= 0 else { return nil }

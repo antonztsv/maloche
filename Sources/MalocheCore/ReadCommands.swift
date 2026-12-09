@@ -138,7 +138,9 @@ public enum ReadCommands {
         static func date(_ text: String, calendar: Calendar) -> Date? {
             let calendar = gregorian(calendar)
             let parts = text.split(separator: "-", omittingEmptySubsequences: false)
-            guard text.utf8.count == 10, parts.map(\.count) == [4, 2, 2] else { return nil }
+            guard text.utf8.count == 10, parts.map(\.count) == [4, 2, 2],
+                parts.allSatisfy({ $0.allSatisfy { ("0"..."9").contains($0) } })
+            else { return nil }
             let numbers = parts.compactMap { Int($0) }
             guard numbers.count == 3 else { return nil }
             let wanted = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: 12)

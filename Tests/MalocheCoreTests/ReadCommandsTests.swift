@@ -105,6 +105,7 @@ import Testing
         arguments: [
             ("list_entries", ["from": "2026-13-01", "to": "2026-11-10"], "from must be a date like 2026-11-30"),
             ("list_entries", ["from": "2026-11-09"], "to is required"),
+            ("list_entries", ["from": "+026-01-05", "to": "2026-01-06"], "from must be a date like 2026-11-30"),
             ("list_entries", ["from": "2026-11-10", "to": "2026-11-09"], "to is before from"),
             ("list_entries", ["from": "2025-11-09", "to": "2026-11-10"], "at most 366"),
             (

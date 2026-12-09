@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Answers `maloche mcp` on the socket of this bundle; the settings decide whether data goes out.
     private func startReadServer(_ model: AppModel) {
         let server = SocketServer(path: SocketPath.path(bundleIdentifier: Self.bundleIdentifier)) { [model] line in
-            await model.answer(line: line)
+            DispatchQueue.main.sync { MainActor.assumeIsolated { model.answer(line: line) } }
         }
         do {
             try server.start()

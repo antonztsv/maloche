@@ -34,6 +34,11 @@ public struct MCPServer: Sendable {
             } catch {
                 return
             }
+            let last = line
+            guard !last.allSatisfy({ $0 == 0x0D || $0 == 0x20 }) else { return }
+            group.addTask {
+                if let answer = await handle(last) { await writer.write(answer) }
+            }
         }
     }
 
@@ -106,7 +111,7 @@ public struct MCPServer: Sendable {
         }
         let range: [String: JSONValue] = [
             "from": day("First local day, YYYY-MM-DD."),
-            "to": day("Last local day, YYYY-MM-DD, included. At most 366 days after from."),
+            "to": day("Last local day, YYYY-MM-DD, included. At most 366 days in all, from and to included."),
         ]
         func tool(_ name: String, _ description: String, _ properties: [String: JSONValue], required: [String])
             -> JSONValue
@@ -177,7 +182,13 @@ public struct MCPForwarder: Sendable {
     let path: String
     let answerTimeout: TimeInterval
 
-    static let noAnswer = ToolResult(text: "maloche didn’t answer. Open maloche and ask again.", isError: true)
+    static var noAnswer: ToolResult {
+        ToolResult(text: String(localized: "maloche didn’t answer in time. Ask again."), isError: true)
+    }
+
+    static var unreadable: ToolResult {
+        ToolResult(text: String(localized: "maloche sent an answer this version doesn’t understand."), isError: true)
+    }
 
     static var notRunning: ToolResult {
         ToolResult(text: String(localized: "maloche isn’t running. Start it and ask again."), isError: true)
@@ -191,9 +202,8 @@ public struct MCPForwarder: Sendable {
     public func call(_ request: ToolRequest) async -> ToolResult {
         guard let line = try? JSONEncoder().encode(request) else { return Self.noAnswer }
         do {
-            let answer = try SocketClient.send(line, to: path, timeout: answerTimeout)
-            return (try? JSONDecoder().decode(ToolResult.self, from: answer))
-                ?? ToolResult(text: "maloche sent an answer this version doesn’t understand.", isError: true)
+            let answer = try await SocketClient.send(line, to: path, timeout: answerTimeout)
+            return (try? JSONDecoder().decode(ToolResult.self, from: answer)) ?? Self.unreadable
         } catch SocketError.notListening {
             return Self.notRunning
         } catch {
