@@ -43,21 +43,17 @@ Without a Developer ID there is no Team ID. With the hardened runtime on, macOS 
 
 ## Read your time in Claude
 
-maloche can answer AI clients that speak MCP, such as Claude Desktop and Claude Code, so you can ask for a timesheet or the hours per customer last month. Clients can only read your time, never change it.
+Ask Claude for a timesheet or your hours per customer. Clients can only read.
 
-1. In maloche, open Settings > Integrations and turn on "Allow AI clients to read your time".
-2. Add maloche to your client:
-   - Claude Desktop: click "Copy Configuration" in the same tab. In Claude, open Settings > Developer > Edit Config and paste the entry into `claude_desktop_config.json`; if the file already has `mcpServers`, add the `maloche` entry to it. Quit Claude with Cmd+Q and open it again.
-   - Claude Code: run the command below in Terminal.
-3. Ask, for example, "How many hours did I work per customer last month?"
+1. In maloche, open Settings > Integrations, turn on "Allow AI clients to read your time" and click "Copy Configuration".
+2. Claude Desktop: in the menu bar choose Claude > Settings, then Developer > Edit Config, and paste the entry into the file (`~/Library/Application Support/Claude/claude_desktop_config.json`). Restart Claude.
+3. Claude Code: run
 
 ```bash
 claude mcp add --scope user --transport stdio maloche -- /Applications/maloche.app/Contents/MacOS/Maloche mcp
 ```
 
-The client starts `maloche mcp`, which hands each question to the running app over a private socket on your Mac and starts maloche in the background when it is not running. maloche itself sends nothing anywhere, but a connected client may send what it reads to its AI provider. With the switch off, maloche answers with a note instead of your data.
-
-The tools are `list_activities`, `list_entries` with `from` and `to`, and `summarize` with `from`, `to` and `group_by` (day, activity, project or customer). Dates are local days like `2026-11-30`, at most 366 days per call, and totals follow the rounding in Settings.
+maloche itself sends nothing anywhere, but a client may send what it reads to its AI provider.
 
 ## Development
 

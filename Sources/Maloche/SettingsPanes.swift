@@ -196,16 +196,15 @@ struct IntegrationsSettingsView: View {
             Section {
                 Toggle(isOn: model.setting(\.allowsAIClients)) {
                     Text("Allow AI clients to read your time")
-                    Text("Claude and other MCP clients can read your entries and totals. They can’t change anything.")
+                    Text("Read only.")
                 }
                 LabeledContent {
                     Button("Copy Configuration", action: copyConfiguration)
                 } label: {
-                    Text("Configuration")
-                    Text("For Claude Desktop, Claude Code and other MCP clients.")
+                    Text("Claude and other MCP clients")
                 }
             } footer: {
-                Text("maloche answers only on this Mac. A connected client may send what it reads to its provider.")
+                Text("Clients may send what they read to their AI provider.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

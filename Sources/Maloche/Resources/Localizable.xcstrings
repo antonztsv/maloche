@@ -596,12 +596,12 @@
         }
       }
     },
-    "Claude and other MCP clients can read your entries and totals. They can’t change anything." : {
+    "Claude and other MCP clients" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude und andere MCP-Clients können deine Einträge und Summen lesen. Ändern können sie nichts."
+            "value" : "Claude und andere MCP-Clients"
           }
         }
       }
@@ -612,6 +612,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klicke und drücke die neuen Tasten. Esc bricht ab, die Rückschritttaste entfernt den Kurzbefehl."
+          }
+        }
+      }
+    },
+    "Clients may send what they read to their AI provider." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clients können Gelesenes an ihren KI-Anbieter senden."
           }
         }
       }
@@ -642,16 +652,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du kommst von Daily?"
-          }
-        }
-      }
-    },
-    "Configuration" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfiguration"
           }
         }
       }
@@ -1058,16 +1058,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Für 4 Stunden"
-          }
-        }
-      }
-    },
-    "For Claude Desktop, Claude Code and other MCP clients." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für Claude Desktop, Claude Code und andere MCP-Clients."
           }
         }
       }
@@ -1970,6 +1960,16 @@
         }
       }
     },
+    "Read only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur lesen."
+          }
+        }
+      }
+    },
     "Record Shortcut" : {
       "localizations" : {
         "de" : {
@@ -2784,16 +2784,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maloche"
-          }
-        }
-      }
-    },
-    "maloche answers only on this Mac. A connected client may send what it reads to its provider." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "maloche antwortet nur auf diesem Mac. Ein verbundener Client kann das Gelesene an seinen Anbieter senden."
           }
         }
       }
