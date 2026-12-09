@@ -53,7 +53,7 @@ Ask Claude for a timesheet or your hours per customer. Clients can only read.
 claude mcp add --scope user --transport stdio maloche -- /Applications/maloche.app/Contents/MacOS/Maloche mcp
 ```
 
-maloche itself sends nothing anywhere, but a client may send what it reads to its AI provider.
+maloche needs to be open while you ask. It sends nothing anywhere itself, but a client may send what it reads to its AI provider.
 
 ## Development
 

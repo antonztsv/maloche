@@ -2808,6 +2808,16 @@
         }
       }
     },
+    "maloche isn’t running. Start it and ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche ist nicht geöffnet. Öffne maloche und frag noch einmal."
+          }
+        }
+      }
+    },
     "maloche, logging without asking" : {
       "localizations" : {
         "de" : {

@@ -105,7 +105,7 @@ import Testing
         }
         try app.start()
         defer { app.stop() }
-        let forwarder = MCPForwarder(path: path, timeout: 5, launch: {})
+        let forwarder = MCPForwarder(path: path)
         let server = MCPServer(version: "1") { await forwarder.call($0) }
 
         let input = Pipe()
@@ -135,28 +135,18 @@ import Testing
         #expect(text.contains("Writing"))
     }
 
-    @Test func aClosedAppIsStartedAndAskedAgain() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "mcp-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let path = folder.appending(path: "t.sock").path
-        let app = SocketServer(path: path) { _ in
-            (try? JSONEncoder().encode(ToolResult(text: "started", isError: false))) ?? Data()
-        }
-        defer { app.stop() }
-        let forwarder = MCPForwarder(path: path, timeout: 5) { try? app.start() }
-        #expect(await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:])).text == "started")
-    }
-
-    @Test func anAppThatDoesNotStartGivesAShortError() async throws {
+    @Test func withoutTheAppTheHintComesAtOnceAndNothingIsStarted() async throws {
         let path = FileManager.default.temporaryDirectory.appending(path: "none-\(UUID().uuidString.prefix(8)).sock")
             .path
-        let forwarder = MCPForwarder(path: path, timeout: 0.5, launch: {})
+        let forwarder = MCPForwarder(path: path)
+        let started = Date.now
         let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
+        #expect(Date.now.timeIntervalSince(started) < 0.5)
         #expect(result.isError)
-        #expect(result.text.contains("maloche didn’t answer"))
+        #expect(result.text == "maloche isn’t running. Start it and ask again.")
     }
 
-    @Test func aRunningAppThatAnswersSlowlyIsNotStartedAgain() async throws {
+    @Test func aRunningAppThatAnswersSlowlyGivesAShortError() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "mcp-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let path = folder.appending(path: "t.sock").path
@@ -166,12 +156,10 @@ import Testing
         }
         try app.start()
         defer { app.stop() }
-        let launches = Counter()
-        let forwarder = MCPForwarder(path: path, timeout: 1, answerTimeout: 0.3) { launches.add() }
+        let forwarder = MCPForwarder(path: path, answerTimeout: 0.3)
         let result = await forwarder.call(ToolRequest(tool: "list_activities", arguments: [:]))
         #expect(result.isError)
         #expect(result.text.contains("maloche didn’t answer"))
-        #expect(launches.value == 0)
     }
 
     @Test func aBatchGetsABatchOfAnswers() async throws {
@@ -199,14 +187,4 @@ import Testing
         #expect(lines.count == 1)
         #expect(try JSONDecoder().decode(JSONValue.self, from: Data(lines[0].utf8))["id"] == .integer(1))
     }
-}
-
-/// Counts calls from any thread.
-final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var value: Int { lock.withLock { count } }
-
-    func add() { lock.withLock { count += 1 } }
 }

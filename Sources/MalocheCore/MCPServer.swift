@@ -172,51 +172,32 @@ private actor LineWriter {
     }
 }
 
-/// Hands tool calls to the running app; only when nothing listens it starts the app once and asks again until
-/// `timeout`, an app that answers late is never started again.
+/// Hands tool calls to the running app; it never starts the app, without one the call ends at once with a hint.
 public struct MCPForwarder: Sendable {
     let path: String
-    let timeout: TimeInterval
     let answerTimeout: TimeInterval
-    let launch: @Sendable () -> Void
 
     static let noAnswer = ToolResult(text: "maloche didn’t answer. Open maloche and ask again.", isError: true)
 
-    public init(
-        path: String, timeout: TimeInterval, answerTimeout: TimeInterval = 10, launch: @escaping @Sendable () -> Void
-    ) {
+    static var notRunning: ToolResult {
+        ToolResult(text: String(localized: "maloche isn’t running. Start it and ask again."), isError: true)
+    }
+
+    public init(path: String, answerTimeout: TimeInterval = 10) {
         self.path = path
-        self.timeout = timeout
         self.answerTimeout = answerTimeout
-        self.launch = launch
     }
 
     public func call(_ request: ToolRequest) async -> ToolResult {
         guard let line = try? JSONEncoder().encode(request) else { return Self.noAnswer }
         do {
-            return try ask(line)
+            let answer = try SocketClient.send(line, to: path, timeout: answerTimeout)
+            return (try? JSONDecoder().decode(ToolResult.self, from: answer))
+                ?? ToolResult(text: "maloche sent an answer this version doesn’t understand.", isError: true)
         } catch SocketError.notListening {
-            launch()
+            return Self.notRunning
         } catch {
             return Self.noAnswer
         }
-        let deadline = Date.now + timeout
-        while Date.now < deadline {
-            try? await Task.sleep(for: .milliseconds(200))
-            do {
-                return try ask(line)
-            } catch SocketError.notListening {
-                continue
-            } catch {
-                return Self.noAnswer
-            }
-        }
-        return Self.noAnswer
-    }
-
-    private func ask(_ line: Data) throws -> ToolResult {
-        let answer = try SocketClient.send(line, to: path, timeout: answerTimeout)
-        return (try? JSONDecoder().decode(ToolResult.self, from: answer))
-            ?? ToolResult(text: "maloche sent an answer this version doesn’t understand.", isError: true)
     }
 }
