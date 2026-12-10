@@ -12,7 +12,8 @@ import Testing
         let tabs = try #require(window.contentViewController as? NSTabViewController)
         #expect(tabs.tabStyle == .toolbar)
         #expect(!window.styleMask.contains(.resizable))
-        #expect(tabs.tabViewItems.map(\.label) == ["General", "Schedule", "Rounding", "Backup", "About"])
+        #expect(
+            tabs.tabViewItems.map(\.label) == ["General", "Schedule", "Rounding", "Backup", "Integrations", "About"])
 
         var heights: [CGFloat] = []
         for index in tabs.tabViewItems.indices.reversed() {

@@ -17,6 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var iconMode: TrackerMode?
     private var session: AnyObject?
     private var updater: Updater?
+    private var readServer: SocketServer?
+
+    /// The release and the dev build keep apart database and socket.
+    nonisolated static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "io.github.antonztsv.maloche.dev"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -63,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showInDock()
 
         model.send(.appLaunched)
+        startReadServer(model)
         presence = PresenceMonitor(model: model)
         presence?.start()
 
@@ -93,6 +98,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model?.saveState()
+        readServer?.stop()
+    }
+
+    /// Answers `maloche mcp` on the socket of this bundle; the settings decide whether data goes out.
+    private func startReadServer(_ model: AppModel) {
+        let server = SocketServer(path: SocketPath.path(bundleIdentifier: Self.bundleIdentifier)) { [model] line in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { model.answer(line: line) } }
+        }
+        do {
+            try server.start()
+            readServer = server
+        } catch {
+            appLog.error("read socket not started: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// The hotkeys follow the settings.
@@ -149,8 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static func makeModel() throws -> AppModel {
-        let url = try AppDatabase.defaultURL(
-            bundleIdentifier: Bundle.main.bundleIdentifier ?? "io.github.antonztsv.maloche.dev")
+        let url = try AppDatabase.defaultURL(bundleIdentifier: bundleIdentifier)
         return try AppModel(
             database: .open(at: url), stateURL: url.deletingLastPathComponent().appending(path: "tracker-state.json"),
             settingsStore: UserDefaults.standard,

@@ -282,6 +282,16 @@
         }
       }
     },
+    "Allow AI clients to read your time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Clients dürfen deine Zeiten lesen"
+          }
+        }
+      }
+    },
     "Always up" : {
       "localizations" : {
         "de" : {
@@ -586,12 +596,32 @@
         }
       }
     },
+    "Claude and other MCP clients" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude und andere MCP-Clients"
+          }
+        }
+      }
+    },
     "Click and press the new keys. Escape cancels, Delete clears the shortcut." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klicke und drücke die neuen Tasten. Esc bricht ab, die Rückschritttaste entfernt den Kurzbefehl."
+          }
+        }
+      }
+    },
+    "Clients may send what they read to their AI provider." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clients können Gelesenes an ihren KI-Anbieter senden."
           }
         }
       }
@@ -642,6 +672,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy Configuration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfiguration kopieren"
           }
         }
       }
@@ -1246,6 +1286,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indigo"
+          }
+        }
+      }
+    },
+    "Integrations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrationen"
           }
         }
       }
@@ -1906,6 +1956,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maloche beenden"
+          }
+        }
+      }
+    },
+    "Read only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur lesen."
           }
         }
       }
@@ -2734,6 +2794,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "maloche fragt, woran du arbeitest."
+          }
+        }
+      }
+    },
+    "maloche didn’t answer in time. Ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche hat nicht rechtzeitig geantwortet. Frag noch einmal."
+          }
+        }
+      }
+    },
+    "maloche doesn’t share your time right now. Turn on “Allow AI clients to read your time” in maloche Settings, Integrations, then ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche teilt deine Zeiten gerade nicht. Schalte in den Einstellungen von maloche unter Integrationen „KI-Clients dürfen deine Zeiten lesen“ ein und frag noch einmal."
+          }
+        }
+      }
+    },
+    "maloche isn’t running. Start it and ask again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche ist nicht geöffnet. Öffne maloche und frag noch einmal."
+          }
+        }
+      }
+    },
+    "maloche sent an answer this version doesn’t understand." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "maloche hat eine Antwort geschickt, die diese Version nicht versteht."
           }
         }
       }

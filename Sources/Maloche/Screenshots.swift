@@ -220,6 +220,10 @@
                     AnyView(RoundingSettingsView(model: try settings { $0.rounding.stepMinutes = 15 }))
                 ),
                 ("settings-backup", AnyView(BackupSettingsView(model: try Sample.backedUp(in: backupRoot)))),
+                (
+                    "settings-integrations",
+                    AnyView(IntegrationsSettingsView(model: try settings { $0.allowsAIClients = true }))
+                ),
                 ("settings-about", AnyView(AboutSettingsView(model: try settings(), checkForUpdates: {}))),
                 ("import-preview", AnyView(DailyImportView(preview: try Sample.dailyImport()) { _ in })),
                 (

@@ -187,6 +187,39 @@ struct RoundingSettingsView: View {
     }
 }
 
+/// Read access for AI clients over MCP: the switch, the configuration to copy and where the data may go.
+struct IntegrationsSettingsView: View {
+    let model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: model.setting(\.allowsAIClients)) {
+                    Text("Allow AI clients to read your time")
+                    Text("Read only.")
+                }
+                LabeledContent {
+                    Button("Copy Configuration", action: copyConfiguration)
+                } label: {
+                    Text("Claude and other MCP clients")
+                }
+            } footer: {
+                Text("Clients may send what they read to their AI provider.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .settingsPane()
+    }
+
+    private func copyConfiguration() {
+        let text = MCPConfiguration.text(
+            executable: Bundle.main.executablePath ?? "", bundleIdentifier: AppDelegate.bundleIdentifier)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
 /// Automatic backups into a folder, restoring one, and the import from Daily.
 struct BackupSettingsView: View {
     let model: AppModel

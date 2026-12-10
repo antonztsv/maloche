@@ -23,7 +23,7 @@
 
 ## Private by design
 
-Everything stays on your Mac: no server, no account, no telemetry, and the update check only runs once you turn it on.
+Everything stays on your Mac: no server, no account, no telemetry, and the update check only runs once you turn it on. AI clients can read your time only after you allow it in Settings.
 
 ## Install
 
@@ -40,6 +40,20 @@ Notarization needs an Apple Developer ID, and maloche is signed with a self-sign
 Without a Developer ID there is no Team ID. With the hardened runtime on, macOS would then refuse to load the bundled Sparkle framework (used for the update check), because library validation requires the app and its libraries to share a Team ID. So the app has the `com.apple.security.cs.disable-library-validation` entitlement. Only library validation is turned off, the other hardened runtime protections stay on.
 
 </details>
+
+## Read your time in Claude
+
+Ask Claude for a timesheet or your hours per customer. Clients can only read.
+
+1. In maloche, open Settings > Integrations, turn on "Allow AI clients to read your time" and click "Copy Configuration".
+2. Claude Desktop: in the menu bar choose Claude > Settings, then Developer > Edit Config, and paste the entry into the file (`~/Library/Application Support/Claude/claude_desktop_config.json`). Restart Claude.
+3. Claude Code: run
+
+```bash
+claude mcp add --scope user --transport stdio maloche -- /Applications/maloche.app/Contents/MacOS/Maloche mcp
+```
+
+maloche needs to be open while you ask. It sends nothing anywhere itself, but a client may send what it reads to its AI provider.
 
 ## Development
 

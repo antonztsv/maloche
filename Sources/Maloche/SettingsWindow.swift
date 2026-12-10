@@ -43,6 +43,10 @@ final class SettingsWindowController {
             (String(localized: "Rounding"), "clock", AnyView(RoundingSettingsView(model: model))),
             (String(localized: "Backup"), "archivebox", AnyView(BackupSettingsView(model: model))),
             (
+                String(localized: "Integrations"), "puzzlepiece.extension",
+                AnyView(IntegrationsSettingsView(model: model))
+            ),
+            (
                 String(localized: "About"), "info.circle",
                 AnyView(AboutSettingsView(model: model, checkForUpdates: checkForUpdates))
             ),

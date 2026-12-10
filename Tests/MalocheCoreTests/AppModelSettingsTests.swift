@@ -152,3 +152,18 @@ import Testing
         #expect(!model.tracker.state.checkInShown)
     }
 }
+
+@MainActor @Suite struct AppModelReadAccessTests {
+    @Test func readToolsAnswerOnlyWhileTheSettingIsOn() throws {
+        let model = try AppModel(
+            database: .inMemory(), stateURL: nil, clock: TestClock("09:00"), calendar: Fixture.berlin)
+        _ = try model.database.createActivity(name: "Writing")
+        let request = ToolRequest(tool: "list_activities", arguments: [:])
+        #expect(model.answer(request).isError)
+        var settings = model.settings
+        settings.allowsAIClients = true
+        model.update(settings)
+        #expect(!model.answer(request).isError)
+        #expect(model.answer(request).text.contains("Writing"))
+    }
+}

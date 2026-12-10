@@ -29,6 +29,7 @@ final class MemorySettingsStore: SettingsStore {
         #expect(settings.backup.folder == nil)
         #expect(!settings.showInDock)
         #expect(!settings.checkForUpdates)
+        #expect(!settings.allowsAIClients)
     }
 
     @Test func roundTripThroughTheStore() {
@@ -43,10 +44,12 @@ final class MemorySettingsStore: SettingsStore {
         settings.backup = BackupSettings(automatic: false, folder: "/Volumes/Archive/maloche", keep: 7)
         settings.showInDock = true
         settings.checkForUpdates = true
+        settings.allowsAIClients = true
         settings.save(to: store)
         #expect(AppSettings.load(from: store) == settings)
         #expect(AppSettings.load(from: store).showInDock)
         #expect(AppSettings.load(from: store).checkForUpdates)
+        #expect(AppSettings.load(from: store).allowsAIClients)
         #expect(AppSettings.load(from: store).shortcuts[.toggleBreak] == nil)
     }
 
@@ -67,6 +70,7 @@ final class MemorySettingsStore: SettingsStore {
         expected.welcomeDone = true
         #expect(!expected.showInDock)
         #expect(!expected.checkForUpdates)
+        #expect(!expected.allowsAIClients)
         #expect(AppSettings.load(from: store) == expected)
     }
 
