@@ -288,7 +288,12 @@ public final class AppModel {
                 ?? tracker.runningSince.map { [DateInterval(start: min($0, now), end: now)] }
             let span = spans.map { DateInterval(start: $0[0].start, end: now) }
             let duration = spans?.reduce(0) { $0 + $1.duration }
-            showPrompt(.checkIn(CheckIn(mode: .manual, span: span, duration: duration, prefill: tracker.prefill)))
+            let late = tracker.lateHint
+            showPrompt(
+                .checkIn(
+                    CheckIn(
+                        mode: .manual, span: span, duration: duration, prefill: late == nil ? tracker.prefill : nil,
+                        usual: late)))
         }
     }
 
@@ -363,7 +368,12 @@ public final class AppModel {
     public func perform(_ action: PromptAction) {
         switch action {
         case .startBreak: startBreak()
-        case .notWorking, .stillOnBreak: close()
+        case .notWorking:
+            // ends the late use also for a check-in opened by hand, which closing alone leaves running
+            panel = nil
+            send(.checkInDismissed)
+            endPrompt()
+        case .stillOnBreak: close()
         case .doneForToday: act(.dayEndedWhenAway)
         }
     }
@@ -628,10 +638,10 @@ public final class AppModel {
         guard learnedOn != today, let start = calendar.date(byAdding: .day, value: -UsualDay.days, to: today) else {
             return
         }
-        learnedOn = today
         do {
             let blocks = try database.blocks(in: DateInterval(start: start, end: today))
             tracker.usual = UsualDay.learn(from: blocks, today: today, calendar: calendar)
+            learnedOn = today
         } catch {
             logger.error("learning the usual day failed: \(String(describing: error), privacy: .private)")
         }

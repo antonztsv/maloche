@@ -68,7 +68,7 @@ import Testing
         h.pass(to: "2026-12-01 00:25")
         h.send(.doneForToday)
         #expect(h.tracker.state.doneDay == nil)
-        #expect(h.timeline == ["Break 12-01 00:20-12-01 00:25"])
+        #expect(h.timeline.isEmpty)
         wake(&h, at: "2026-12-01 09:49")
         h.pass(to: "2026-12-01 10:04")
         #expect(h.takePrompts().last == checkIn("2026-12-01 09:49", "2026-12-01 10:04"))
@@ -213,11 +213,11 @@ import Testing
             ])
         h.send(.dayEndedWhenAway)
         _ = h.takePrompts()
-        #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25"])
+        #expect(h.timeline == ["Writing 08:00-17:40"])
         #expect(h.tracker.state.doneDay == Fixture.at("00:00"))
         h.pass(to: "19:00")
         #expect(h.takePrompts().isEmpty)
-        #expect(h.timeline == ["Writing 08:00-17:40", "Break 17:40-18:25"])
+        #expect(h.timeline == ["Writing 08:00-17:40"])
     }
 
     @Test func aBreakBeforeTheUsualEndReturnsAsUsual() {
@@ -250,5 +250,43 @@ import Testing
                         span: Fixture.span("17:15", "17:30"), prefill: Fixture.writing, canSplit: false,
                         usual: .end(Fixture.at("17:30"))))
             ])
+    }
+
+    // MARK: Review notes
+
+    @Test(arguments: [nil, 3600] as [TimeInterval?])
+    func turningTrackingOffEndsALateUseWithoutBooking(duration: TimeInterval?) {
+        var h = night(usual: usual)
+        h.pass(to: "2026-12-01 00:25")
+        h.send(.turnOff(for: duration))
+        _ = h.takePrompts()
+        wake(&h, at: "2026-12-01 09:49")
+        if duration == nil { h.send(.turnOn) }
+        h.pass(to: "2026-12-01 10:04")
+        #expect(h.takePrompts().last == checkIn("2026-12-01 09:49", "2026-12-01 10:04"))
+        h.send(.checkInAnswered(Fixture.writing))
+        #expect(h.timeline == ["Writing 12-01 09:49-12-01 10:04"])
+    }
+
+    @Test func aBreakDuringALateUseStaysPartOfItAndAnAbsenceEndsIt() {
+        var h = night(usual: usual)
+        h.pass(to: "2026-12-01 00:20")
+        h.send(.startBreak)
+        #expect(h.tracker.mode == .tracking)
+        h.pass(to: "2026-12-01 00:50", idle: true)
+        wake(&h, at: "2026-12-01 08:00")
+        h.pass(to: "2026-12-01 08:15")
+        let prompts = h.takePrompts()
+        #expect(!prompts.contains { if case .showBreakReturn = $0 { true } else { false } })
+        #expect(prompts.last == checkIn("2026-12-01 08:00", "2026-12-01 08:15"))
+        #expect(h.timeline.isEmpty)
+    }
+
+    @Test func theLateUseCheckInByHandAsksLikeTheTimedOne() {
+        var h = night(usual: usual)
+        h.pass(to: "2026-12-01 00:20")
+        #expect(h.tracker.lateHint == .start(Fixture.at("2026-12-01 09:00")))
+        h.send(.checkInAnswered(Fixture.writing))
+        #expect(h.tracker.lateHint == nil)
     }
 }

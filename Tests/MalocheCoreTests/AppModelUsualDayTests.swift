@@ -99,4 +99,25 @@ import Testing
         tick(model, at: "2026-11-10 00:45")
         #expect(model.panel == nil)
     }
+
+    @Test func theCheckInByHandDuringALateUseAsksWithoutPrefillAndNotWorkingEndsIt() throws {
+        let model = try makeModel()
+        tick(model, at: "2026-11-09 23:50")
+        tick(model, at: "2026-11-10 00:11")
+        tick(model, at: "2026-11-10 00:20")
+        model.checkIn()
+        guard case .checkIn(let checkIn) = model.panel else {
+            Issue.record("no check-in")
+            return
+        }
+        #expect(checkIn.mode == .manual)
+        #expect(checkIn.prefill == nil)
+        #expect(checkIn.usual == .start(Fixture.at("2026-11-10 09:00")))
+        #expect(model.panel?.secondaryAction(mode: model.mode) == .notWorking)
+        model.perform(.notWorking)
+        #expect(model.panel == nil)
+        tick(model, at: "2026-11-10 00:40")
+        #expect(model.panel == nil)
+        #expect(try model.database.blocks(in: Fixture.span("2026-11-10 00:00", "2026-11-10 23:59")).isEmpty)
+    }
 }

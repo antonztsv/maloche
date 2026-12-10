@@ -49,7 +49,7 @@ public enum TrackerEvent: Equatable, Sendable {
     case switchActivity(Int64)
     case awayAnswered(AwayAnswer)
     case awayDismissed
-    /// Done for today on a return after the usual end: the day ends when the absence began, a break runs to the return.
+    /// Done for today on a return after the usual end: the day ends when the absence or the break began.
     case dayEndedWhenAway
     case startBreak
     case breakReturnAnswered(Int64)
@@ -317,10 +317,12 @@ public struct Tracker: Sendable {
             answerAway(currentActivity == nil ? nil : .break, since: since, backAt: backAt)
         case (.dayEndedWhenAway, .awayReturn), (.dayEndedWhenAway, .breakReturn):
             closePrompt()
-            if case .breakReturn(let returnAt) = state.phase { bookRun(until: returnAt) }
             state.doneDay = state.day
             state.phase = .waiting
             state.override = false
+        case (.startBreak, .tracking) where isLateUse:
+            // a break belongs to the late use, which books nothing and ends with the next absence
+            break
         case (.startBreak, .tracking), (.startBreak, .awayReturn), (.startBreak, .continuing):
             leave()
             state.phase = .onBreak(awaySince: nil)
@@ -344,7 +346,12 @@ public struct Tracker: Sendable {
             state.doneDay = isRunning ? state.day : calendar.startOfDay(for: now)
             stop(.waiting)
         case (.turnOff(let duration), _):
+            let endsLateUse = state.late != nil && currentActivity == nil
             stop(.off(until: duration.map { Self.whole(now + $0) }))
+            if endsLateUse {
+                state.unassigned = []
+                state.late = nil
+            }
         case (.turnOn, .waiting), (.turnOn, .off), (.keepTracking, .waiting), (.keepTracking, .off):
             turnOn()
         default:
@@ -414,7 +421,8 @@ public struct Tracker: Sendable {
                 if awaySince == nil { state.phase = .onBreak(awaySince: state.lastInput) }
             } else if let awaySince, state.lastInput > awaySince {
                 returnFromBreak(at: state.lastInput)
-            } else {
+            } else if usualEnd(after: state.runStart) == nil {
+                // a break from the usual end waits, Done for today on its return ends the day where it began
                 provisional()
             }
         case .continuing(let until):
@@ -455,6 +463,12 @@ public struct Tracker: Sendable {
         state.phase = .waiting
         state.override = false
         state.late = untilAbsence ? .ended : nil
+    }
+
+    /// The hint of a late use for a check-in, also one opened by hand; nil otherwise.
+    public var lateHint: UsualHint? {
+        guard isLateUse, let usual else { return nil }
+        return .start(usual.start(on: now, calendar: calendar))
     }
 
     private var isLateUse: Bool {
