@@ -92,4 +92,9 @@ import Testing
             }
         }
     }
+
+    @Test func notWorkingReadsAsWhatThePersonSays() {
+        let german = Self.strings["Not working"]?["localizations"] as? [String: Object]
+        #expect((german?["de"]?["stringUnit"] as? Object)?["value"] as? String == "Ich arbeite nicht")
+    }
 }

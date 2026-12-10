@@ -22,9 +22,9 @@ struct CheckInView: View {
         let initial: CheckInList
         switch content {
         case .checkIn(let checkIn): initial = CheckInList(catalog: model.catalog, prefill: checkIn.prefill)
-        case .awayReturn(_, let prefill):
+        case .awayReturn(_, let prefill, _):
             initial = CheckInList(catalog: model.catalog, prefill: prefill, includingBuiltIns: true)
-        case .breakReturn(_, let prefill): initial = CheckInList(catalog: model.catalog, prefill: prefill)
+        case .breakReturn(_, let prefill, _): initial = CheckInList(catalog: model.catalog, prefill: prefill)
         case .dashboard: initial = CheckInList(catalog: model.catalog, prefill: nil)
         }
         _list = State(initialValue: list ?? initial)
@@ -93,6 +93,12 @@ struct CheckInView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
+                if let usualLine {
+                    Text(usualLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 0)
             if case .checkIn(let checkIn) = content, draft == nil {
@@ -125,9 +131,30 @@ struct CheckInView: View {
     private func subtitle(spoken: Bool) -> String? {
         switch content {
         case .checkIn(let checkIn): checkIn.span.map { Self.since($0.start, checkIn.duration, spoken: spoken) }
-        case .awayReturn(let span, _): Self.away(span, spoken: spoken)
-        case .breakReturn(let span, _): Self.onBreak(span, spoken: spoken)
+        case .awayReturn(let span, _, _): Self.away(span, spoken: spoken)
+        case .breakReturn(let span, _, _): Self.onBreak(span, spoken: spoken)
         case .dashboard: nil
+        }
+    }
+
+    private var usual: UsualHint? {
+        switch content {
+        case .checkIn(let checkIn): checkIn.usual
+        case .awayReturn(_, _, let end?), .breakReturn(_, _, let end?): .end(end)
+        default: nil
+        }
+    }
+
+    private var usualLine: String? {
+        usual.map(Self.line)
+    }
+
+    static func line(_ usual: UsualHint) -> String {
+        switch usual {
+        case .start(let time):
+            String(localized: "You usually start around \(time.formatted(date: .omitted, time: .shortened)).")
+        case .end(let time):
+            String(localized: "You usually finish around \(time.formatted(date: .omitted, time: .shortened)).")
         }
     }
 
@@ -148,10 +175,8 @@ struct CheckInView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            switch content {
-            case .checkIn where model.mode != .off: Button("Break", action: model.startBreak)
-            case .checkIn, .awayReturn, .dashboard: EmptyView()
-            case .breakReturn: Button("Still on break", action: model.close)
+            if let action = content.secondaryAction(mode: model.mode) {
+                Button(Self.title(of: action)) { model.perform(action) }
             }
             Button("Log", action: log)
                 .keyboardShortcut(.defaultAction)
@@ -202,6 +227,15 @@ struct CheckInView: View {
             self.draft = nil
         } catch {
             NSSound.beep()
+        }
+    }
+
+    private static func title(of action: PromptAction) -> LocalizedStringKey {
+        switch action {
+        case .startBreak: "Break"
+        case .notWorking: "Not working"
+        case .stillOnBreak: "Still on break"
+        case .doneForToday: "Done for today"
         }
     }
 

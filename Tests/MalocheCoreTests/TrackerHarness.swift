@@ -57,9 +57,10 @@ struct Harness {
     private var nextId: Int64 = 1
 
     /// `current` was answered earlier that day; unless `answered`, it is an earlier day's and only the prefill.
+    /// `inputBefore` is the input the tracker saw last before `time`.
     init(
         at time: String = "08:00", current: Int64? = Fixture.writing, answered: Bool = true,
-        settings: TrackerSettings = TrackerSettings()
+        settings: TrackerSettings = TrackerSettings(), usual: UsualDay? = nil, inputBefore: String? = nil
     ) {
         now = Fixture.at(time)
         lastInput = now
@@ -69,7 +70,9 @@ struct Harness {
             state.day = Fixture.berlin.startOfDay(for: now)
             state.answeredDay = state.day
         }
+        if let inputBefore { state.lastInput = Fixture.at(inputBefore) }
         tracker = Tracker(settings: settings, calendar: Fixture.berlin, builtIns: Fixture.builtIns, state: state)
+        tracker.usual = usual
     }
 
     /// One tick at the current time, idle since the simulated last input.
@@ -106,8 +109,10 @@ struct Harness {
     /// Restarts the app from the persisted state.
     mutating func relaunch() throws {
         let state = try JSONDecoder().decode(TrackerState.self, from: JSONEncoder().encode(tracker.state))
+        let usual = tracker.usual
         tracker = Tracker(
             settings: tracker.settings, calendar: Fixture.berlin, builtIns: Fixture.builtIns, state: state)
+        tracker.usual = usual
         record(.appLaunched)
     }
 

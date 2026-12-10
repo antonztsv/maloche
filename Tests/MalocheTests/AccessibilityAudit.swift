@@ -185,13 +185,13 @@ struct AccessibilityAudit {
         return !text.contains(where: { $0.isLetter || $0.isNumber })
     }
 
-    /// An "h:mm" that is neither a time after "Since", "from", "to" or "at" nor the start of a "… to …" span.
+    /// An "h:mm" that is neither a time after "Since", "from", "to", "at" or "around" nor the start of a "… to …" span.
     static func readsDurationAsClock(_ text: String) -> Bool {
         text.matches(of: /\d{1,3}:\d{2}/).contains { match in
             let before = text[..<match.range.lowerBound]
             let after = text[match.range.upperBound...]
             let isTime =
-                before.contains(/(?i)(since|from|to|until|at)\s*$/)
+                before.contains(/(?i)(since|from|to|until|at|around)\s*$/)
                 || after.prefixMatch(of: /\s*([AaPp]\.?\s?[Mm]\.?)?\s+to\b/) != nil
             return !isTime
         }

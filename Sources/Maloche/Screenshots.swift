@@ -119,6 +119,16 @@
                                     duration: 20 * 60, prefill: sample.writing))))
                 ),
                 (
+                    "checkin-late",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .checkIn(
+                                CheckIn(
+                                    mode: .timed, span: DateInterval(start: Sample.at(0, 10), end: Sample.at(0, 15)),
+                                    prefill: nil, usual: .start(Sample.at(9, 0))))))
+                ),
+                (
                     "newactivity",
                     AnyView(CheckInView(model: model, content: .checkIn(timed), list: typed("Kickoff Relaunch")))
                 ),
@@ -182,6 +192,34 @@
                             content: .breakReturn(
                                 span: DateInterval(start: Sample.at(12, 15), end: Sample.at(13, 0)),
                                 prefill: sample.review)))
+                ),
+                (
+                    "away-return-finish",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .awayReturn(
+                                span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
+                                prefill: model.builtIns.breakId, usualEnd: Sample.at(17, 30))))
+                ),
+                (
+                    "break-return-finish",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .breakReturn(
+                                span: DateInterval(start: Sample.at(17, 40), end: Sample.at(18, 25)),
+                                prefill: sample.review, usualEnd: Sample.at(17, 30))))
+                ),
+                (
+                    "checkin-finish",
+                    AnyView(
+                        CheckInView(
+                            model: model,
+                            content: .checkIn(
+                                CheckIn(
+                                    mode: .timed, span: DateInterval(start: Sample.at(17, 35), end: Sample.at(17, 50)),
+                                    prefill: sample.review, usual: .end(Sample.at(17, 30))))))
                 ),
                 (
                     "dashboard-day",

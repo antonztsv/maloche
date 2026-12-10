@@ -1754,6 +1754,16 @@
         }
       }
     },
+    "Not working" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich arbeite nicht"
+          }
+        }
+      }
+    },
     "Now" : {
       "localizations" : {
         "de" : {
@@ -2700,6 +2710,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das alles kannst du später in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "You usually finish around %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hörst meist gegen %@ auf."
+          }
+        }
+      }
+    },
+    "You usually start around %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du fängst meist gegen %@ an."
           }
         }
       }
