@@ -1,14 +1,30 @@
 #!/bin/zsh
-# Builds, signs and packs zip, dmg and appcast.xml into build/upload/ from a clean commit. Usage: scripts/release.sh
+# Builds, signs and packs zip, dmg and appcast.xml into build/upload/ from a clean commit. Usage: scripts/release.sh <version>
 set -euo pipefail
 cd "${0:A:h}/.."
+
+VERSION="${1:-}"
+if [[ ! "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
+  echo "Usage: scripts/release.sh <version>, e.g. scripts/release.sh 0.4.0" >&2
+  exit 2
+fi
+if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+  echo "Tag v$VERSION already exists. Pick the next version." >&2
+  exit 1
+fi
+REMOTE_TAGS="$(git ls-remote --tags origin "refs/tags/v$VERSION")" || { echo "Could not read the tags on origin." >&2; exit 1; }
+if [[ -n "$REMOTE_TAGS" ]]; then
+  echo "Tag v$VERSION already exists on origin. Pick the next version." >&2
+  exit 1
+fi
+export MALOCHE_VERSION="$VERSION"
 
 command -v uvx >/dev/null || { echo "uvx not found, install uv first: https://docs.astral.sh/uv/" >&2; exit 1; }
 
 IDENTITY="${MALOCHE_SIGNING_IDENTITY:-maloche Local Signing}"
 FINGERPRINT_FILE="scripts/signing-fingerprint.txt"
 
-for name in MALOCHE_VERSION MALOCHE_BUILD_NUMBER MALOCHE_APPCAST_URL MALOCHE_SIGNING_IDENTITY; do
+for name in MALOCHE_BUILD_NUMBER MALOCHE_APPCAST_URL MALOCHE_SIGNING_IDENTITY; do
   [[ -z "${(P)name:-}" ]] || echo "$name=${(P)name}"
 done
 export MALOCHE_APPCAST_URL="${MALOCHE_APPCAST_URL:-https://github.com/antonztsv/maloche/releases/latest/download/appcast.xml}"
@@ -42,7 +58,8 @@ APP="build/maloche.app"
 codesign --verify --deep --strict "$APP"
 codesign -dvv "$APP" 2>&1 | grep -F "Authority=$IDENTITY" || { echo "App is not signed by \"$IDENTITY\"." >&2; exit 1; }
 
-VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+BUILT="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+[[ "$BUILT" == "$VERSION" ]] || { echo "Built version $BUILT, expected $VERSION." >&2; exit 1; }
 ZIP="build/release/maloche-$VERSION.zip"
 mkdir -p build/release
 rm -f "$ZIP"
@@ -62,3 +79,4 @@ mkdir -p build/upload
 cp "$ZIP" "$DMG" build/release/appcast.xml build/upload/
 echo "Upload these files to the release v$VERSION:"
 shasum -a 256 build/upload/*
+echo "Built from commit $(git rev-parse --short HEAD), set the tag v$VERSION on it."

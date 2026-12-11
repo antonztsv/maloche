@@ -23,7 +23,7 @@ cp build/screenshots/readme/*.png docs/images/
 
 ## Release
 
-For a release build run `scripts/build-app.sh --release`. `scripts/release.sh` builds from a clean commit, signs and verifies the app, then puts the three release files into `build/upload/`: the signed disk image, the zip (the Sparkle update format) and `appcast.xml`, signed with the Sparkle key from your keychain. The disk image is built by [dmgbuild](https://github.com/dmgbuild/dmgbuild), which `scripts/release.sh` runs through `uvx` from [uv](https://docs.astral.sh/uv/); its layout lives in `scripts/dmg-settings.py`.
+`scripts/build-app.sh` takes the version of the latest tag (`0.0.0` without one); `MALOCHE_VERSION` sets another. For a release run `scripts/release.sh <version>`, for example `scripts/release.sh 0.4.0`; there is no version bump commit. It stops before building when the version is not `x.y.z` or the tag `v<version>` already exists locally or on origin. It builds from a clean commit, signs and verifies the app, then puts the three release files into `build/upload/`: the signed disk image, the zip (the Sparkle update format) and `appcast.xml`, signed with the Sparkle key from your keychain. At the end it names the commit it built, which is where the tag `v<version>` goes when you publish the release. The disk image is built by [dmgbuild](https://github.com/dmgbuild/dmgbuild), which `scripts/release.sh` runs through `uvx` from [uv](https://docs.astral.sh/uv/); its layout lives in `scripts/dmg-settings.py`.
 
 `scripts/release.sh` needs the signing identity whose SHA-256 is in `scripts/signing-fingerprint.txt` and uses the GitHub appcast as the update feed.
 
