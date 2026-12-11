@@ -5,7 +5,9 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 BASE_ID="io.github.antonztsv.maloche"
-VERSION="${MALOCHE_VERSION:-0.3.0}"
+# dev builds carry the latest tag, release builds get theirs from scripts/release.sh
+VERSION="${MALOCHE_VERSION:-$(git describe --tags --abbrev=0 2>/dev/null || true)}"
+VERSION="${${VERSION#v}:-0.0.0}"
 BUILD_NUMBER="${MALOCHE_BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 
 case "${1:-}" in
