@@ -11,4 +11,9 @@ public enum MCPConfiguration {
                 withJSONObject: entry, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }
+
+    /// A translocated app or one on a read-only volume such as the disk image runs from a path that goes away.
+    public static func isStable(bundlePath: String, volumeIsReadOnly: Bool) -> Bool {
+        !volumeIsReadOnly && !bundlePath.contains("/AppTranslocation/")
+    }
 }

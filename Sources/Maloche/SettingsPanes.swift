@@ -190,6 +190,8 @@ struct RoundingSettingsView: View {
 /// Read access for AI clients over MCP: the switch, the configuration to copy and where the data may go.
 struct IntegrationsSettingsView: View {
     let model: AppModel
+    /// Set for screenshots, otherwise read from the running bundle whenever the pane draws.
+    var stable: Bool?
 
     var body: some View {
         Form {
@@ -198,10 +200,15 @@ struct IntegrationsSettingsView: View {
                     Text("Allow AI clients to read your time")
                     Text("Read only.")
                 }
+                let stable = stable ?? Self.bundleIsStable()
                 LabeledContent {
                     Button("Copy Configuration", action: copyConfiguration)
+                        .disabled(!stable)
                 } label: {
                     Text("Claude and other MCP clients")
+                    if !stable {
+                        Text("Move maloche to Applications first.")
+                    }
                 }
             } footer: {
                 Text("Clients may send what they read to their AI provider.")
@@ -210,6 +217,12 @@ struct IntegrationsSettingsView: View {
             }
         }
         .settingsPane()
+    }
+
+    static func bundleIsStable() -> Bool {
+        let bundle = Bundle.main.bundleURL
+        let readOnly = (try? bundle.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? false
+        return MCPConfiguration.isStable(bundlePath: bundle.path(percentEncoded: false), volumeIsReadOnly: readOnly)
     }
 
     private func copyConfiguration() {
