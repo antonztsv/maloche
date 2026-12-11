@@ -1534,6 +1534,16 @@
         }
       }
     },
+    "Move maloche to Applications first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieh maloche zuerst in den Ordner Programme."
+          }
+        }
+      }
+    },
     "Move to Project" : {
       "localizations" : {
         "de" : {

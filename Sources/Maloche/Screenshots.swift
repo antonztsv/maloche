@@ -262,6 +262,10 @@
                     "settings-integrations",
                     AnyView(IntegrationsSettingsView(model: try settings { $0.allowsAIClients = true }))
                 ),
+                (
+                    "settings-integrations-moved",
+                    AnyView(IntegrationsSettingsView(model: try settings { $0.allowsAIClients = true }, stable: false))
+                ),
                 ("settings-about", AnyView(AboutSettingsView(model: try settings(), checkForUpdates: {}))),
                 ("import-preview", AnyView(DailyImportView(preview: try Sample.dailyImport()) { _ in })),
                 (

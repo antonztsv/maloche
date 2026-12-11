@@ -27,4 +27,19 @@ import Testing
         #expect(Array(servers.keys) == ["maloche-dev"])
         #expect(servers["maloche-dev"]?["command"] as? String == path)
     }
+
+    @Test(
+        arguments: [
+            ("/Applications/maloche.app", false, true),
+            ("/Users/someone/code/maloche/build/maloche Dev.app", false, true),
+            (
+                "/private/var/folders/ab/cd/T/AppTranslocation/0A1B2C3D-0000-0000-0000-000000000000/d/maloche.app",
+                false,
+                false
+            ),
+            ("/Volumes/maloche/maloche.app", true, false),
+        ] as [(String, Bool, Bool)])
+    func onlyAnAppThatStaysWhereItIsCanBeCopied(bundle: String, readOnly: Bool, stable: Bool) {
+        #expect(MCPConfiguration.isStable(bundlePath: bundle, volumeIsReadOnly: readOnly) == stable)
+    }
 }
